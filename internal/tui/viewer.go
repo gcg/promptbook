@@ -14,8 +14,10 @@ type promptViewer struct {
 	vp                         viewport.Model
 	width, rendererWrap, lastW int
 	renderer                   *glamour.TermRenderer
+	rendererStyle              string
 	lastID                     string
 	lastUpdated                time.Time
+	lastStyle                  string
 	rendered                   bool
 }
 
@@ -29,10 +31,11 @@ func (v *promptViewer) setPrompt(p *model.Prompt) {
 	if p != nil {
 		id, updated = p.ID, p.UpdatedAt
 	}
-	if v.rendered && v.lastID == id && v.lastUpdated.Equal(updated) && v.lastW == v.width {
+	style := markdownStyleName()
+	if v.rendered && v.lastID == id && v.lastUpdated.Equal(updated) && v.lastW == v.width && v.lastStyle == style {
 		return
 	}
-	v.lastID, v.lastUpdated, v.lastW, v.rendered = id, updated, v.width, true
+	v.lastID, v.lastUpdated, v.lastW, v.lastStyle, v.rendered = id, updated, v.width, style, true
 	if p == nil {
 		v.vp.SetContent(styleMuted.Render("No prompt selected."))
 	} else {
@@ -71,9 +74,11 @@ func (v *promptViewer) renderPrompt(p model.Prompt) string {
 }
 
 func (v *promptViewer) renderMarkdown(md string, wrap int) string {
-	if v.renderer == nil || v.rendererWrap != wrap {
-		v.renderer, _ = glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(wrap))
+	style := markdownStyleName()
+	if v.renderer == nil || v.rendererWrap != wrap || v.rendererStyle != style {
+		v.renderer, _ = glamour.NewTermRenderer(glamour.WithStandardStyle(style), glamour.WithWordWrap(wrap))
 		v.rendererWrap = wrap
+		v.rendererStyle = style
 	}
 	if v.renderer != nil {
 		if out, err := v.renderer.Render(md); err == nil {

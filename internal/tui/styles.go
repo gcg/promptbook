@@ -10,27 +10,38 @@ import (
 const splitPaneBreakpoint = 110
 
 var (
-	styleHeader      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("62")).Padding(0, 1)
-	styleSection     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("245"))
+	styleHeader      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#F8FAFC"}).Background(lipgloss.AdaptiveColor{Light: "#4F46E5", Dark: "#5B5FEF"}).Padding(0, 1)
+	styleSection     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#475569", Dark: "#94A3B8"})
 	styleRow         = lipgloss.NewStyle().Padding(0, 1)
-	styleRowSelected = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("238")).Padding(0, 1)
-	styleRowDone     = lipgloss.NewStyle().Foreground(lipgloss.Color("243")).Padding(0, 1)
-	styleMuted       = lipgloss.NewStyle().Foreground(lipgloss.Color("244"))
-	styleAccent      = lipgloss.NewStyle().Foreground(lipgloss.Color("81")).Bold(true)
-	styleDanger      = lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Bold(true)
-	stylePane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("238")).Padding(0, 1)
-	stylePaneFocused = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("62")).Padding(0, 1)
-	styleFooter      = lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Padding(0, 1)
+	styleRowSelected = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#0F172A", Dark: "#F8FAFC"}).Background(lipgloss.AdaptiveColor{Light: "#E2E8F0", Dark: "#334155"}).Padding(0, 1)
+	styleRowDone     = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#64748B", Dark: "#64748B"}).Padding(0, 1)
+	styleMuted       = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#64748B", Dark: "#94A3B8"})
+	styleAccent      = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"}).Bold(true)
+	styleDanger      = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#DC2626", Dark: "#FB7185"}).Bold(true)
+	stylePane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.AdaptiveColor{Light: "#CBD5E1", Dark: "#475569"}).Padding(0, 1)
+	stylePaneFocused = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.AdaptiveColor{Light: "#4F46E5", Dark: "#818CF8"}).Padding(0, 1)
+	styleFooter      = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#475569", Dark: "#94A3B8"}).Padding(0, 1)
+
+	stylePriorityHigh   = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#DC2626", Dark: "#FB7185"}).Bold(true)
+	stylePriorityNormal = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"})
+	stylePriorityLow    = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#60A5FA"})
 )
+
+func markdownStyleName() string {
+	if lipgloss.HasDarkBackground() {
+		return "dark"
+	}
+	return "light"
+}
 
 func priorityBadge(p model.Priority) string {
 	switch p {
 	case model.PriorityHigh:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Bold(true).Render("[high]")
+		return stylePriorityHigh.Render("[high]")
 	case model.PriorityLow:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[low]")
+		return stylePriorityLow.Render("[low]")
 	default:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render("[normal]")
+		return stylePriorityNormal.Render("[normal]")
 	}
 }
 

@@ -61,6 +61,8 @@ type Model struct {
 }
 
 func Run(loc store.Location) error {
+	// Detect terminal light/dark background before Bubble Tea starts reading stdin.
+	_ = lipgloss.HasDarkBackground()
 	var st *store.Store
 	if loc.Exists {
 		st = store.Open(loc.StoreDir)

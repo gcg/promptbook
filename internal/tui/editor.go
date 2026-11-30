@@ -42,7 +42,7 @@ type EditorModel struct {
 func NewEditorModel(p *model.Prompt, width, height int) EditorModel {
 	title, due, custom, body := textinput.New(), textinput.New(), textinput.New(), textarea.New()
 	title.Placeholder, title.CharLimit = "Prompt title", 200
-	due.Placeholder, due.CharLimit = "optional (+2h, +3d, tomorrow 09:00, YYYY-MM-DD)", 64
+	due.Placeholder, due.CharLimit = "optional (+2h, +3d, tomorrow 9am, YYYY-MM-DD)", 64
 	custom.Placeholder, custom.CharLimit = "custom agent name", 64
 	body.Placeholder, body.ShowLineNumbers = "Markdown body...", false
 	e := EditorModel{title: title, due: due, customAg: custom, body: body, priority: model.PriorityNormal, viewer: promptViewer{vp: viewport.New(60, 10), width: 60}}
@@ -75,18 +75,19 @@ func (e *EditorModel) SetSize(w, h int) {
 	}
 }
 
-func (e *EditorModel) syncFocus() {
+func (e *EditorModel) syncFocus() tea.Cmd {
 	e.title.Blur()
 	e.due.Blur()
 	e.body.Blur()
 	switch e.field {
 	case edTitle:
-		e.title.Focus()
+		return e.title.Focus()
 	case edDue:
-		e.due.Focus()
+		return e.due.Focus()
 	case edBody:
-		e.body.Focus()
+		return e.body.Focus()
 	}
+	return nil
 }
 
 func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
@@ -97,12 +98,21 @@ func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
 		if e.preview = !e.preview; e.preview {
 			e.viewer.vp.SetContent(e.viewer.renderMarkdown(e.body.Value(), max(20, e.width-6)))
 			e.viewer.vp.GotoTop()
+			e.field = edBody
 		}
-		return nil, false, nil
+		return nil, false, e.syncFocus()
 	case k == "ctrl+s":
-		p, err := e.buildPrompt()
+		p, errField, err := e.buildPrompt()
 		if err != nil {
 			e.errMsg = err.Error()
+			if errField >= 0 {
+				e.field = errField
+				e.agentOpen, e.customMode = false, false
+				if errField == edBody {
+					e.preview = false
+				}
+				return nil, false, e.syncFocus()
+			}
 			return nil, false, nil
 		}
 		return p, true, nil
@@ -112,9 +122,8 @@ func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
 		return nil, true, nil
 	case k == "tab" || k == "shift+tab":
 		e.field = (e.field + map[string]int{"tab": 1, "shift+tab": edFieldCount - 1}[k]) % edFieldCount
-		e.syncFocus()
-		return nil, false, nil
-	case e.preview:
+		return nil, false, e.syncFocus()
+	case e.preview && e.field == edBody:
 		var cmd tea.Cmd
 		e.viewer.vp, cmd = e.viewer.vp.Update(msg)
 		return nil, false, cmd
@@ -182,16 +191,16 @@ func (e *EditorModel) updateAgentPopup(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-func (e *EditorModel) buildPrompt() (*model.Prompt, error) {
+func (e *EditorModel) buildPrompt() (*model.Prompt, int, error) {
 	title := strings.TrimSpace(e.title.Value())
 	if title == "" {
-		return nil, errors.New("title is required")
+		return nil, edTitle, errors.New("title is required")
 	}
 	var due *time.Time
 	if raw := strings.TrimSpace(e.due.Value()); raw != "" {
 		t, err := model.ParseDue(raw, time.Now())
 		if err != nil {
-			return nil, err
+			return nil, edDue, err
 		}
 		due = &t
 	}
@@ -205,7 +214,7 @@ func (e *EditorModel) buildPrompt() (*model.Prompt, error) {
 		p.AppendHistory("user", "updated", "", now)
 	}
 	p.Priority, p.Agent, p.Due = e.priority, strings.TrimSpace(e.agent), due
-	return &p, nil
+	return &p, -1, nil
 }
 
 func (e *EditorModel) checkExternalChange(prompts []model.Prompt) {

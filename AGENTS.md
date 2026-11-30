@@ -29,6 +29,8 @@ docs/                    # Design specs and implementation plans
 - **TUI invariants:**
   - Built-in Glamour Markdown viewer and in-app Markdown editor only (never launch `$EDITOR`).
   - Responsive layout must work cleanly in narrow tmux panes (`width < 110` cols) and expand to split-pane at `width >= 110` cols.
+  - Adapt TUI colors and Glamour Markdown styling to the terminal's dark or light background.
+  - Every time the UI is updated, the agent responsible for the change must also update `README.md` and update the screenshots in `docs/screenshots/` if required.
   - No OS desktop notifications or background daemons.
 
 ## Verification Commands
@@ -43,8 +45,9 @@ go build -o bin/promptbook ./cmd/promptbook
 
 Or via `Makefile`: `make test`, `make vet`, `make build`.
 
-## PR Size Policy
+## PR Policy
 
+- **Assignee:** Every PR opened by an agent on the user's behalf must be assigned to the user (`--assignee @me`).
 - One logical change per PR (one feature slice, one refactor, one bug fix). Never mix refactoring with behavior changes.
 - Target under **300 changed lines**; hard limit **500** (lockfiles, generated code, snapshots, and migrations don't count; tests count and may push past the target).
 - If a task exceeds the limit, split it into a sequence of PRs, each building and passing tests on its own. Propose the split plan before starting.

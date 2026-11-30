@@ -2,11 +2,13 @@ package tui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/glamour"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/gcg/promtbook/internal/model"
 )
 
@@ -44,22 +46,51 @@ func (v *promptViewer) setPrompt(p *model.Prompt) {
 	v.vp.GotoTop()
 }
 
+func (v *promptViewer) scrollMeta(id string) string {
+	if id == "" {
+		return ""
+	}
+	if v.vp.TotalLineCount() > v.vp.Height {
+		pct := int(math.Round(v.vp.ScrollPercent() * 100))
+		return styleMuted.Render(fmt.Sprintf("%s · %d%%", id, pct))
+	}
+	return styleMuted.Render(id)
+}
+
 func (v *promptViewer) renderPrompt(p model.Prompt) string {
-	meta := []string{"id: " + p.ID}
+	now := time.Now()
+	sep := styleMuted.Render("  ·  ")
+	statusChip := styleMuted.Render("○ open")
+	if p.Status == model.StatusDone {
+		statusChip = styleSuccess.Render("✓ done")
+	}
+	chips := []string{priorityLabel(p.Priority)}
 	if p.Agent != "" {
-		meta = append(meta, "agent: @"+p.Agent)
+		chips = append(chips, styleCyan.Render("@"+p.Agent))
 	}
 	if p.Due != nil {
-		meta = append(meta, "due: "+p.Due.Local().Format("2006-01-02 15:04"))
+		dueStr := "due: " + p.Due.Local().Format("2006-01-02 15:04")
+		if p.Status == model.StatusOpen && p.Due.Before(now) {
+			chips = append(chips, styleDanger.Render(dueStr+" (OVERDUE)"))
+		} else {
+			chips = append(chips, styleWarn.Render(dueStr))
+		}
 	}
+	chips = append(chips, statusChip)
+
 	body := styleMuted.Render("(no description)") + "\n"
 	if trimmed := strings.TrimSpace(p.Body); trimmed != "" {
-		body = v.renderMarkdown(trimmed, max(20, v.width-2))
+		body = v.renderMarkdown(trimmed, max(16, v.width-1))
 	}
+
+	actHeader := styleSection.Render(fmt.Sprintf("ACTIVITY (%d)", len(p.History)))
+	ruleW := max(0, v.width-lipgloss.Width(actHeader)-1)
+	if ruleW > 0 {
+		actHeader += " " + styleBorder.Render(strings.Repeat("─", ruleW))
+	}
+
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s  %s %s\n%s\n\n%s\n%s\n",
-		styleAccent.Render(p.Title), priorityBadge(p.Priority), styleMuted.Render("["+string(p.Status)+"]"),
-		styleMuted.Render(strings.Join(meta, "  •  ")), body, styleSection.Render("ACTIVITY LOG"))
+	fmt.Fprintf(&b, "%s\n\n%s\n%s\n", strings.Join(chips, sep), body, actHeader)
 	if len(p.History) == 0 {
 		b.WriteString(styleMuted.Render("  (no activity)") + "\n")
 	}

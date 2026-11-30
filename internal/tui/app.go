@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gcg/promtbook/internal/model"
 	"github.com/gcg/promtbook/internal/store"
 )
@@ -35,8 +38,9 @@ const (
 )
 
 var (
-	filterCycle = []FilterMode{FilterAll, FilterOpen, FilterAgent, FilterPriority}
-	sortCycle   = []model.SortMode{model.SortDefault, model.SortPriority, model.SortCreated, model.SortUpdated}
+	filterCycle    = []FilterMode{FilterAll, FilterOpen, FilterAgent, FilterPriority}
+	sortCycle      = []model.SortMode{model.SortDefault, model.SortPriority, model.SortCreated, model.SortUpdated}
+	quickPrioCycle = []model.Priority{model.PriorityNormal, model.PriorityHigh, model.PriorityLow}
 )
 
 type Model struct {
@@ -58,6 +62,7 @@ type Model struct {
 	watchEnabled           bool
 	watchCh                <-chan PromptsChangedMsg
 	stopWatch              func() error
+	clipWriter             io.Writer
 }
 
 func Run(loc store.Location) error {
@@ -87,10 +92,21 @@ func Run(loc store.Location) error {
 func NewModel(st *store.Store, loc store.Location) Model {
 	ti := textinput.New()
 	ti.Placeholder, ti.CharLimit = "search prompts...", 128
-	m := Model{store: st, loc: loc, viewer: promptViewer{vp: viewport.New(60, 20), width: 60}, searchInput: ti, filter: FilterAll, sort: model.SortDefault, width: 80, height: 24, splitBP: splitPaneBreakpoint}
+	m := Model{
+		store:       st,
+		loc:         loc,
+		viewer:      promptViewer{vp: viewport.New(60, 20), width: 60},
+		searchInput: ti,
+		filter:      FilterAll,
+		sort:        model.SortDefault,
+		width:       80,
+		height:      24,
+		splitBP:     splitPaneBreakpoint,
+		clipWriter:  os.Stdout,
+	}
 	if !loc.Exists {
 		m.mode, m.onboarding = modeOnboarding, NewOnboardingModel(loc)
-		m.onboarding.SetWidth(m.width)
+		m.onboarding.SetSize(m.width, m.height)
 		return m
 	}
 	if st != nil {
@@ -102,8 +118,11 @@ func NewModel(st *store.Store, loc store.Location) Model {
 	return m
 }
 
+func (m Model) WithClipboardWriter(w io.Writer) Model { m.clipWriter = w; return m }
+
 func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
 func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
+func (m Model) IsPreviewFocused() bool         { return m.focusPreview }
 func (m Model) InViewer() bool                 { return m.mode == modeViewer }
 func (m Model) InEditor() bool                 { return m.mode == modeEditor }
 func (m Model) InOnboarding() bool             { return m.mode == modeOnboarding }
@@ -131,8 +150,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode == modeEditor {
 			m.editor.SetSize(m.width, m.height)
 		}
-		m.onboarding.SetWidth(m.width)
-		m.settings.SetWidth(m.width)
+		m.onboarding.SetSize(m.width, m.height)
+		m.settings.SetSize(m.width, m.height)
 		m.resizeViewer()
 		m.syncViewer()
 	case tea.KeyMsg:
@@ -152,7 +171,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				m.store, m.loc.StoreDir, m.loc.WorkspaceDir, m.loc.Exists = st, storeDir, ws, true
-				m.mode, m.statusMsg = modeList, "initialized "+storeDir
+				m.mode, m.statusMsg = modeList, "✓ Initialized "+filepath.Base(ws)
 				m.reload()
 				if m.watchEnabled {
 					m.startWatching()
@@ -167,7 +186,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.editor.errMsg = "save failed: " + err.Error()
 					return m, nil
 				}
-				m.mode, m.statusMsg = modeList, "saved "+saved.ID
+				m.mode, m.statusMsg = modeList, "✓ Saved "+saved.ID
 				m.reload()
 				return m, nil
 			}
@@ -177,7 +196,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		case modeSettings:
 			if saved, cancelled := m.settings.Update(msg); saved {
-				m.splitBP, m.sort, m.mode, m.statusMsg = m.settings.cfg.SplitBreakpoint, m.settings.cfg.DefaultSort, modeList, "settings saved"
+				m.splitBP, m.sort, m.mode, m.statusMsg = m.settings.cfg.SplitBreakpoint, m.settings.cfg.DefaultSort, modeList, "✓ Settings saved"
 				m.resizeViewer()
 				m.rebuildVisible()
 			} else if cancelled {
@@ -205,7 +224,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if err := m.store.Delete(p.ID); err != nil {
 						m.statusMsg = "delete failed: " + err.Error()
 					} else {
-						m.statusMsg = "deleted " + p.ID
+						m.statusMsg = "✓ Deleted " + p.ID
 						m.reload()
 					}
 				}
@@ -218,11 +237,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.mode = modeList
 			}
 		case modeViewer:
-			if k == "esc" || k == "q" {
+			m.statusMsg = ""
+			switch k {
+			case "esc", "q":
 				m.mode = modeList
-			} else if k == " " {
+			case " ":
 				m.toggleDone()
-			} else {
+			case "p":
+				m.cyclePriority()
+			case "y":
+				return m, m.copySelected()
+			default:
 				var cmd tea.Cmd
 				m.viewer.vp, cmd = m.viewer.vp.Update(msg)
 				return m, cmd
@@ -238,11 +263,25 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.statusMsg = ""
 	k := msg.String()
 	if m.focusPreview && m.IsSplitPane() {
-		if k == "esc" || k == "q" {
-			if k == "q" {
-				return m, tea.Quit
-			}
+		switch k {
+		case "q":
+			return m, tea.Quit
+		case "esc", "tab":
 			m.focusPreview = false
+			return m, nil
+		case " ":
+			m.toggleDone()
+			return m, nil
+		case "p":
+			m.cyclePriority()
+			return m, nil
+		case "y":
+			return m, m.copySelected()
+		case "e":
+			if target := m.selectedPrompt(); target != nil {
+				m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
+				return m, textinput.Blink
+			}
 			return m, nil
 		}
 		var cmd tea.Cmd
@@ -252,6 +291,10 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch k {
 	case "q":
 		return m, tea.Quit
+	case "tab":
+		if m.IsSplitPane() && m.selectedPrompt() != nil {
+			m.focusPreview = true
+		}
 	case "j", "down", "k", "up":
 		if k == "j" || k == "down" {
 			m.cursor = min(m.cursor+1, max(0, len(m.visible)-1))
@@ -275,6 +318,10 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case " ":
 		m.toggleDone()
+	case "p":
+		m.cyclePriority()
+	case "y":
+		return m, m.copySelected()
 	case "n", "e":
 		var target *model.Prompt
 		if k == "e" {
@@ -286,7 +333,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, textinput.Blink
 	case ",":
 		m.settings, m.mode = NewSettingsModel(m.store), modeSettings
-		m.settings.SetWidth(m.width)
+		m.settings.SetSize(m.width, m.height)
 	case "d":
 		if m.selectedPrompt() != nil {
 			m.mode = modeConfirmDelete
@@ -372,6 +419,40 @@ func (m *Model) toggleDone() {
 	m.reload()
 }
 
+func (m *Model) cyclePriority() {
+	p := m.selectedPrompt()
+	if p == nil || m.store == nil {
+		return
+	}
+	updated := *p
+	cur := updated.Priority
+	if cur == "" {
+		cur = model.PriorityNormal
+	}
+	next := cycleNext(quickPrioCycle, cur)
+	updated.Priority = next
+	updated.AppendHistory("user", "updated", "priority -> "+string(next), time.Now().UTC())
+	if err := m.store.Save(&updated); err != nil {
+		m.statusMsg = "save failed: " + err.Error()
+		return
+	}
+	m.statusMsg = "✓ Priority: " + string(next)
+	m.reload()
+}
+
+func (m *Model) copySelected() tea.Cmd {
+	p := m.selectedPrompt()
+	if p == nil {
+		return nil
+	}
+	w := m.clipWriter
+	if w == nil {
+		w = os.Stdout
+	}
+	m.statusMsg = "✓ Copied to clipboard"
+	return defaultCopyClipboard(w, formatPromptClipboard(*p))
+}
+
 func (m *Model) selectedPrompt() *model.Prompt {
 	if m.cursor < 0 || m.cursor >= len(m.visible) {
 		return nil
@@ -386,18 +467,54 @@ func (m *Model) syncViewer() {
 	}
 }
 
+func (m Model) splitWidths() (int, int) {
+	leftW := max(38, m.width*42/100)
+	rightW := max(24, m.width-leftW-1)
+	return leftW, rightW
+}
+
 func (m *Model) resizeViewer() {
-	bodyH := max(4, m.height-2)
+	paneH := max(4, m.height-1)
 	if m.IsSplitPane() {
-		rsW := max(20, m.width-max(36, m.width*42/100)-4)
-		m.viewer.setSize(max(18, rsW-2), max(4, bodyH-2))
+		_, rightW := m.splitWidths()
+		m.viewer.setSize(max(16, rightW-4), max(4, paneH-2))
 		return
 	}
-	m.viewer.setSize(m.width-2, bodyH)
+	m.viewer.setSize(max(16, m.width-4), max(4, paneH-2))
+}
+
+func (m Model) progressCounts() (done, total int) {
+	for _, p := range m.all {
+		if p.Status == model.StatusDone {
+			done++
+		}
+	}
+	return done, len(m.all)
+}
+
+func (m Model) promptsTitle() string {
+	repo := filepath.Base(m.loc.WorkspaceDir)
+	if repo == "" || repo == "." || repo == "/" {
+		return styleAccent.Render("promptbook")
+	}
+	return styleAccent.Render("promptbook") + " " + styleMuted.Render("· "+repo)
+}
+
+func (m Model) previewTitle() (string, string) {
+	if p := m.selectedPrompt(); p != nil {
+		return styleRowSelected.Render(p.Title), m.viewer.scrollMeta(p.ID)
+	}
+	return styleMuted.Render("Preview"), ""
 }
 
 func (m Model) View() string {
-	bodyH, body := max(4, m.height-2), ""
+	if m.width < minTermWidth || m.height < minTermHeight {
+		msg := fmt.Sprintf("Terminal too small (%d×%d)\nMinimum size: %d×%d", m.width, m.height, minTermWidth, minTermHeight)
+		return lipgloss.Place(max(1, m.width), max(1, m.height), lipgloss.Center, lipgloss.Center, styleMuted.Render(msg))
+	}
+
+	paneH := max(4, m.height-1)
+	var body string
 	switch m.mode {
 	case modeOnboarding:
 		body = m.onboarding.View()
@@ -406,95 +523,230 @@ func (m Model) View() string {
 	case modeSettings:
 		body = m.settings.View()
 	case modeHelp:
-		body = stylePaneFocused.Width(max(20, m.width-2)).Render(styleAccent.Render("Keybindings") + "\n  j/k, ↑/↓ navigate/scroll • enter view/focus • esc back/clear\n  n new • e edit • space done • d del • f filter • / search • s sort • , settings • ? help • q quit")
+		helpBody := strings.Join([]string{
+			styleSection.Render("NAVIGATION"),
+			"  j/k, ↑/↓   move selection or scroll preview",
+			"  tab        switch active pane (split-pane)",
+			"  enter      open viewer or focus preview",
+			"  esc        back to list or clear search",
+			"",
+			styleSection.Render("ACTIONS"),
+			"  n / e      new prompt / edit selected prompt",
+			"  space      toggle open / completed",
+			"  p          cycle priority (" + priorityDot(model.PriorityHigh) + " high  " + priorityDot(model.PriorityNormal) + " normal  " + priorityDot(model.PriorityLow) + " low)",
+			"  y          copy prompt to clipboard (OSC 52)",
+			"  d          delete selected prompt",
+			"",
+			styleSection.Render("VIEW"),
+			"  f / s      cycle filter / sort",
+			"  /          live search across title, body, agent, id",
+			"  ,          settings (git tracking, breakpoint, sort)",
+			"  ? / q      toggle help / quit",
+		}, "\n")
+		body = renderTitledPane(styleAccent.Render("Keybindings"), styleMuted.Render("? or esc to close"), helpBody, m.width, paneH, true)
 	case modeViewer:
-		body = m.viewer.vp.View()
+		title, meta := m.previewTitle()
+		body = renderTitledPane(title, meta, m.viewer.vp.View(), m.width, paneH, true)
 	default:
+		done, total := m.progressCounts()
+		prog := renderProgressBar(done, total)
 		if m.IsSplitPane() {
-			leftW, paneH, ls, rs := max(36, m.width*42/100), max(4, bodyH-2), stylePaneFocused, stylePane
-			if m.focusPreview {
-				ls, rs = stylePane, stylePaneFocused
-			}
-			body = lipgloss.JoinHorizontal(lipgloss.Top,
-				ls.Width(leftW).Height(paneH).Render(m.renderList(leftW-2, paneH)),
-				rs.Width(max(20, m.width-leftW-4)).Height(paneH).Render(m.viewer.vp.View()))
+			leftW, rightW := m.splitWidths()
+			pTitle, pMeta := m.previewTitle()
+			leftPane := renderTitledPane(m.promptsTitle(), prog, m.renderList(leftW-4, paneH-2), leftW, paneH, !m.focusPreview)
+			rightPane := renderTitledPane(pTitle, pMeta, m.viewer.vp.View(), rightW, paneH, m.focusPreview)
+			body = lipgloss.JoinHorizontal(lipgloss.Top, leftPane, " ", rightPane)
 		} else {
-			body = m.renderList(m.width, bodyH)
+			body = renderTitledPane(m.promptsTitle(), prog, m.renderList(m.width-4, paneH-2), m.width, paneH, true)
 		}
 	}
-	title := fmt.Sprintf("promptbook • %s  [filter:%s  sort:%s]", filepath.Base(m.loc.WorkspaceDir), m.filter, m.sort)
-	if m.searchQuery != "" {
-		title += fmt.Sprintf("  [/%s]", m.searchQuery)
-	}
-	return styleHeader.Width(max(20, m.width)).Render(title) + "\n" + body + "\n" + m.renderFooter()
+	return body + "\n" + m.renderFooter()
 }
 
 func (m Model) renderList(width, height int) string {
-	if len(m.visible) == 0 {
-		return styleMuted.Render("  No prompts match the current filter.")
+	sub := styleMuted.Render("filter:") + styleCyan.Render(string(m.filter)) +
+		"  " + styleMuted.Render("sort:") + styleCyan.Render(string(m.sort))
+	if m.searchQuery != "" {
+		sub += "  " + styleAccent.Render("/"+m.searchQuery)
 	}
-	lines, cursorLine, now := make([]string, 0, len(m.visible)+2), 0, time.Now()
+	headerLines := []string{sub, ""}
+	listH := max(1, height-len(headerLines))
+
+	if len(m.visible) == 0 {
+		msg := "No prompts match the current filter."
+		if len(m.all) == 0 {
+			msg = "No prompts yet — press n to create one."
+		}
+		return strings.Join(append(headerLines, styleMuted.Render(msg)), "\n")
+	}
+
+	openCount, doneCount := 0, 0
+	for _, p := range m.visible {
+		if p.Status == model.StatusDone {
+			doneCount++
+		} else {
+			openCount++
+		}
+	}
+
+	lines, cursorLine, now := make([]string, 0, len(m.visible)+4), 0, time.Now()
 	var lastSection model.Status
 	for i, p := range m.visible {
 		if i == 0 || p.Status != lastSection {
-			label := "OPEN"
+			if i > 0 {
+				lines = append(lines, "")
+			}
+			label := fmt.Sprintf("OPEN (%d)", openCount)
 			if p.Status == model.StatusDone {
-				label = "COMPLETED"
+				label = fmt.Sprintf("COMPLETED (%d)", doneCount)
 			}
 			lines, lastSection = append(lines, styleSection.Render(label)), p.Status
 		}
 		if i == m.cursor {
 			cursorLine = len(lines)
 		}
-		check, agent, due, badge, title, st := "[ ]", "", "", priorityBadge(p.Priority), p.Title, styleRow
-		if p.Status == model.StatusDone {
-			check, st = "[x]", styleRowDone
-		}
-		if i == m.cursor {
-			st = styleRowSelected
-		}
-		if p.Agent != "" {
-			agent = " @" + p.Agent
-		}
-		if db := dueBadge(p.Due, p.Status, now); db != "" {
-			due = " " + db
-		}
-		if avail := width - (lipgloss.Width(check) + 1 + lipgloss.Width(badge) + 1 + lipgloss.Width(agent) + lipgloss.Width(due) + 2); width > 0 && avail > 3 && len([]rune(title)) > avail {
-			title = string([]rune(title)[:avail-3]) + "..."
-		}
-		lines = append(lines, st.Render(fmt.Sprintf("%s %s %s%s%s", check, badge, title, agent, due)))
+		lines = append(lines, m.renderRow(p, i == m.cursor, width, now))
 	}
-	if height > 0 && len(lines) > height {
-		start := min(max(0, cursorLine-height/2), len(lines)-height)
-		lines = lines[start : start+height]
+
+	if listH > 0 && len(lines) > listH {
+		start := min(max(0, cursorLine-listH/2), len(lines)-listH)
+		lines = lines[start : start+listH]
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(append(headerLines, lines...), "\n")
+}
+
+func (m Model) renderRow(p model.Prompt, selected bool, width int, now time.Time) string {
+	selMark := " "
+	if selected {
+		selMark = styleAccent.Render("▎")
+	}
+	statusGlyph := styleMuted.Render("○")
+	if p.Status == model.StatusDone {
+		statusGlyph = styleSuccess.Render("✓")
+	}
+	dot := priorityDot(p.Priority)
+	prefix := selMark + statusGlyph + " " + dot + " "
+	prefixW := lipgloss.Width(prefix) // 5 cols: ▎○ ●
+
+	var agentStr, dueStr string
+	if p.Agent != "" {
+		if p.Status == model.StatusDone && !selected {
+			agentStr = styleRowDone.Render("@" + p.Agent)
+		} else {
+			agentStr = styleCyan.Render("@" + p.Agent)
+		}
+	}
+	if db := dueBadge(p.Due, p.Status, now); db != "" {
+		dueStr = db
+	}
+
+	// Build right-aligned metadata while keeping at least 12 cols for the title.
+	buildMeta := func(a, d string) string {
+		if a != "" && d != "" {
+			return a + "  " + d
+		}
+		return a + d
+	}
+	meta := buildMeta(agentStr, dueStr)
+	metaW := lipgloss.Width(meta)
+	minTitle := 12
+	if width > 0 && prefixW+minTitle+2+metaW > width && dueStr != "" {
+		meta = agentStr
+		metaW = lipgloss.Width(meta)
+	}
+	if width > 0 && prefixW+minTitle+2+metaW > width {
+		meta, metaW = "", 0
+	}
+
+	availTitle := width - prefixW
+	if metaW > 0 {
+		availTitle -= metaW + 2
+	}
+	title := p.Title
+	if availTitle > 1 && lipgloss.Width(title) > availTitle {
+		title = ansi.Truncate(title, availTitle, "…")
+	}
+	titleRendered := title
+	switch {
+	case selected:
+		titleRendered = styleRowSelected.Render(title)
+	case p.Status == model.StatusDone:
+		titleRendered = styleRowDone.Render(title)
+	default:
+		titleRendered = styleRow.Render(title)
+	}
+
+	if metaW == 0 {
+		return prefix + titleRendered
+	}
+	gap := max(2, width-prefixW-lipgloss.Width(titleRendered)-metaW)
+	return prefix + titleRendered + strings.Repeat(" ", gap) + meta
+}
+
+func hintPair(k, label string) string {
+	return styleFooterKey.Render(k) + " " + styleFooter.Render(label)
 }
 
 func (m Model) renderFooter() string {
 	switch m.mode {
 	case modeSearch:
-		return styleFooter.Render("/ " + m.searchInput.View() + "  (enter apply • esc clear)")
+		return " " + styleAccent.Render("/") + " " + m.searchInput.View() + "  " + styleFooter.Render("(enter apply · esc clear)")
 	case modeConfirmDelete:
 		if p := m.selectedPrompt(); p != nil {
-			return styleDanger.Render(fmt.Sprintf("Delete %q? [y/N]", p.Title))
+			return " " + styleDanger.Render(fmt.Sprintf("Delete %q? [y/N]", p.Title))
 		}
-	case modeViewer:
-		return styleFooter.Render("j/k scroll • space toggle done • esc back • ctrl+c quit")
 	case modeOnboarding:
-		return styleFooter.Render("j/k select • space toggle • enter initialize • q quit")
+		return " " + strings.Join([]string{hintPair("j/k", "select"), hintPair("␣", "toggle"), hintPair("enter", "init"), hintPair("q", "quit")}, "  ")
 	case modeEditor:
-		return styleFooter.Render("enter/tab next field • ctrl+p preview • ctrl+s save • esc cancel")
+		return " " + strings.Join([]string{hintPair("tab", "next"), hintPair("ctrl+p", "preview"), hintPair("ctrl+s", "save"), hintPair("esc", "cancel")}, "  ")
 	case modeSettings:
-		return styleFooter.Render("j/k move • space/←/→ adjust • enter save • esc back")
+		return " " + strings.Join([]string{hintPair("j/k", "move"), hintPair("␣/←/→", "adjust"), hintPair("enter", "save"), hintPair("esc", "back")}, "  ")
 	case modeHelp:
-		return styleFooter.Render("press ? or esc to close help")
+		return " " + styleFooter.Render("press ? or esc to close help")
 	}
-	const hint = "n new • e edit • space done • d del • f filter • / search • s sort • , settings • ? help • q quit"
+
+	var hints []string
+	if m.mode == modeViewer {
+		hints = []string{hintPair("j/k", "scroll"), hintPair("␣", "done"), hintPair("p", "prio"), hintPair("y", "copy"), hintPair("esc", "back")}
+	} else {
+		hints = []string{
+			hintPair("n", "new"),
+			hintPair("e", "edit"),
+			hintPair("␣", "done"),
+			hintPair("p", "prio"),
+			hintPair("y", "copy"),
+		}
+		if m.IsSplitPane() {
+			hints = append(hints, hintPair("tab", "pane"))
+		}
+		hints = append(hints, hintPair("f", "filter"), hintPair("/", "search"), hintPair("?", "help"))
+	}
+
+	left := ""
 	if m.statusMsg != "" {
-		return styleFooter.Render(m.statusMsg + "  |  " + hint)
+		toast := styleFooter.Render(m.statusMsg)
+		switch {
+		case strings.HasPrefix(m.statusMsg, "✓"):
+			toast = styleSuccess.Render(m.statusMsg)
+		case strings.Contains(strings.ToLower(m.statusMsg), "failed") || strings.Contains(strings.ToLower(m.statusMsg), "error"):
+			toast = styleDanger.Render(m.statusMsg)
+		}
+		left = toast + styleMuted.Render(" │ ") + strings.Join(hints, "  ")
+	} else {
+		left = strings.Join(hints, "  ")
 	}
-	return styleFooter.Render(hint)
+
+	legend := priorityLegend(m.width)
+	if legend == "" {
+		return " " + ansi.Truncate(left, max(1, m.width-2), "…")
+	}
+	legendW := lipgloss.Width(legend)
+	maxLeft := max(1, m.width-2-legendW-2)
+	if lipgloss.Width(left) > maxLeft {
+		left = ansi.Truncate(left, maxLeft, "…")
+	}
+	pad := max(2, m.width-2-lipgloss.Width(left)-legendW)
+	return " " + left + strings.Repeat(" ", pad) + legend
 }
 
 func cycleNext[T comparable](items []T, cur T) T { return cycleStep(items, cur, 1) }
@@ -505,7 +757,7 @@ func cycleStep[T comparable](items []T, cur T, delta int) T {
 
 func focusMark(active bool) string {
 	if active {
-		return styleAccent.Render("▸")
+		return styleAccent.Render("●")
 	}
 	return " "
 }

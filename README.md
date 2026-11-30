@@ -16,7 +16,7 @@ Promptbook lets you jot down rich Markdown prompts, follow-up tasks, and agent i
 
 ![Promptbook TUI — Light Mode](docs/screenshots/tui-light.png)
 
-> Promptbook automatically adapts its TUI palette and Glamour Markdown theme to your terminal's dark or light background.
+> Promptbook inherits your terminal or tmux ANSI color palette automatically and adapts Glamour Markdown styling to your terminal's dark or light background.
 
 ## Why Promptbook?
 
@@ -29,7 +29,7 @@ Promptbook keeps prompts and todos **scoped to the repo you are in**, stored as 
 
 ## Highlights
 
-- **Responsive Charm TUI with Auto Light/Dark Mode** — Single-pane list/viewer for narrow tmux splits (`< 110` cols) that automatically expands to a split-pane layout at `>= 110` cols (configurable in `,` settings), with adaptive colors and Markdown styling matching your terminal background.
+- **Responsive, Terminal-Native Charm TUI** — Single-pane list/viewer for narrow tmux splits (`< 110` cols) that expands to titled rounded split-panes at `>= 110` cols (configurable in `,` settings). Uses your terminal's native ANSI palette, 1-cell priority circles (`●` with footer legend), a live completion progress bar, and dark/light adaptive Glamour Markdown.
 - **Built-in Glamour Markdown Viewer & Editor** — Write prompts in-app without spawning `$EDITOR`, get live iA Writer-style inline Markdown styling as you type (headings, bold, italic, inline code, lists, blockquotes, links), toggle full Glamour preview with `Ctrl+P`, and assign agents with inline autocomplete (`claude`, `agy`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, `aider`, or any custom name).
 - **Live Auto-Reload (`fsnotify`)** — Keep the TUI open next to an agent; changes written via the CLI appear immediately while protecting any unsaved in-app edits with a non-destructive notice.
 - **CWD-Aware Markdown Store** — Automatically discovers `.promptbook/` by walking up to your Git root (or `$HOME` outside Git). No database, no daemon, atomic file writes.
@@ -189,10 +189,13 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | Key | Action |
 | --- | --- |
 | `j` / `k`, `↓` / `↑` | Navigate list or scroll Markdown viewer |
+| `Tab` | Switch active pane between list and preview (split-pane) |
 | `Enter` | Open viewer (narrow) or focus preview pane (split-pane) |
 | `Esc` | Back to list / unfocus preview / clear active search |
 | `n` / `e` | Create new prompt / edit selected prompt |
 | `Space` | Toggle selected prompt between `open` and `done` |
+| `p` | Cycle priority (`normal` → `high` → `low`) inline |
+| `y` | Copy selected prompt to clipboard via OSC 52 (works in tmux/SSH) |
 | `d` | Delete selected prompt (`y`/`n` confirmation) |
 | `f` | Cycle filter (`all` → `open` → `agent` → `priority`) |
 | `s` | Cycle sort (`default` → `priority` → `created` → `updated`) |

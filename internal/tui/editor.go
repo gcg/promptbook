@@ -261,9 +261,9 @@ func (e *EditorModel) checkExternalChange(prompts []model.Prompt) {
 
 func (e EditorModel) View() string {
 	lbl := func(f int, name string) string { return focusMark(e.field == f) + " " + styleMuted.Render(name+":") }
-	metaRow := fmt.Sprintf("%s %s   %s %s", lbl(edPriority, "Priority"), priorityBadge(e.priority), lbl(edAgent, "Agent"), e.agent.View())
+	metaRow := fmt.Sprintf("%s %s   %s %s", lbl(edPriority, "Priority"), priorityLabel(e.priority), lbl(edAgent, "Agent"), e.agent.View())
 	if e.width < 56 {
-		metaRow = fmt.Sprintf("%s %s\n%s %s", lbl(edPriority, "Priority"), priorityBadge(e.priority), lbl(edAgent, "Agent"), e.agent.View())
+		metaRow = fmt.Sprintf("%s %s\n%s %s", lbl(edPriority, "Priority"), priorityLabel(e.priority), lbl(edAgent, "Agent"), e.agent.View())
 	}
 	out := fmt.Sprintf("%s %s\n%s\n%s %s\n",
 		lbl(edTitle, "Title"), e.title.View(), metaRow, lbl(edDue, "Due"), e.due.View())
@@ -278,5 +278,11 @@ func (e EditorModel) View() string {
 	} else {
 		out += lbl(edBody, "Body") + "\n" + highlightMarkdownTextarea(e.body.View(), e.body.Value())
 	}
-	return stylePaneFocused.Width(max(36, e.width-2)).Render(out)
+	title := styleAccent.Render("New Prompt")
+	right := ""
+	if e.editing != nil {
+		title = styleAccent.Render("Edit Prompt")
+		right = styleMuted.Render(e.editing.ID)
+	}
+	return renderTitledPane(title, right, out, max(36, e.width), max(12, e.height-1), true)
 }

@@ -1,40 +1,51 @@
 package tui
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/gcg/promtbook/internal/model"
 )
 
-const splitPaneBreakpoint = 110
+const (
+	splitPaneBreakpoint = 110
+	minTermWidth        = 40
+	minTermHeight       = 10
+)
 
 var (
-	styleHeader      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#F8FAFC"}).Background(lipgloss.AdaptiveColor{Light: "#4F46E5", Dark: "#5B5FEF"}).Padding(0, 1)
-	styleSection     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#475569", Dark: "#94A3B8"})
-	styleRow         = lipgloss.NewStyle().Padding(0, 1)
-	styleRowSelected = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#0F172A", Dark: "#F8FAFC"}).Background(lipgloss.AdaptiveColor{Light: "#E2E8F0", Dark: "#334155"}).Padding(0, 1)
-	styleRowDone     = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#64748B", Dark: "#64748B"}).Padding(0, 1)
-	styleMuted       = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#64748B", Dark: "#94A3B8"})
-	styleAccent      = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"}).Bold(true)
-	styleDanger      = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#DC2626", Dark: "#FB7185"}).Bold(true)
-	stylePane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.AdaptiveColor{Light: "#CBD5E1", Dark: "#475569"}).Padding(0, 1)
-	stylePaneFocused = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.AdaptiveColor{Light: "#4F46E5", Dark: "#818CF8"}).Padding(0, 1)
-	styleFooter      = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#475569", Dark: "#94A3B8"}).Padding(0, 1)
+	// Terminal-native ANSI 0-15 palette so Promptbook inherits the user's
+	// terminal/tmux colorscheme automatically on both dark and light themes.
+	styleAccent        = lipgloss.NewStyle().Foreground(lipgloss.Color("4")).Bold(true)
+	styleCyan          = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	styleSuccess       = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
+	styleWarn          = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	styleDanger        = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+	styleMuted         = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	styleSection       = lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Bold(true)
+	styleBorder        = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	styleBorderFocused = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
 
-	stylePriorityHigh   = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#DC2626", Dark: "#FB7185"}).Bold(true)
-	stylePriorityNormal = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"})
-	stylePriorityLow    = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#60A5FA"})
+	styleRow         = lipgloss.NewStyle()
+	styleRowSelected = lipgloss.NewStyle().Bold(true)
+	styleRowDone     = lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Faint(true)
+	styleFooter      = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	styleFooterKey   = lipgloss.NewStyle().Bold(true)
 
-	styleMDSyntax     = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#94A3B8", Dark: "#64748B"})
-	styleMDHeading    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#4F46E5", Dark: "#818CF8"})
+	stylePriorityHigh   = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
+	stylePriorityNormal = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	stylePriorityLow    = lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
+
+	styleMDSyntax     = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	styleMDHeading    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("4"))
 	styleMDBold       = lipgloss.NewStyle().Bold(true)
 	styleMDItalic     = lipgloss.NewStyle().Italic(true)
 	styleMDBoldItalic = lipgloss.NewStyle().Bold(true).Italic(true)
-	styleMDCode       = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"})
-	styleMDQuote      = lipgloss.NewStyle().Italic(true).Foreground(lipgloss.AdaptiveColor{Light: "#64748B", Dark: "#94A3B8"})
-	styleMDBullet     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"})
-	styleMDLink       = lipgloss.NewStyle().Underline(true).Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"})
+	styleMDCode       = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	styleMDQuote      = lipgloss.NewStyle().Italic(true).Foreground(lipgloss.Color("8"))
+	styleMDBullet     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
+	styleMDLink       = lipgloss.NewStyle().Underline(true).Foreground(lipgloss.Color("6"))
 )
 
 func markdownStyleName() string {
@@ -44,14 +55,39 @@ func markdownStyleName() string {
 	return "light"
 }
 
-func priorityBadge(p model.Priority) string {
+func priorityDot(p model.Priority) string {
 	switch p {
 	case model.PriorityHigh:
-		return stylePriorityHigh.Render("[high]")
+		return stylePriorityHigh.Render("●")
 	case model.PriorityLow:
-		return stylePriorityLow.Render("[low]")
+		return stylePriorityLow.Render("●")
 	default:
-		return stylePriorityNormal.Render("[normal]")
+		return stylePriorityNormal.Render("●")
+	}
+}
+
+func priorityLabel(p model.Priority) string {
+	name := string(p)
+	if name == "" {
+		name = string(model.PriorityNormal)
+	}
+	return priorityDot(p) + " " + styleMuted.Render(name)
+}
+
+func priorityLegend(width int) string {
+	switch {
+	case width >= 90:
+		return fmt.Sprintf("%s %s  %s %s  %s %s",
+			priorityDot(model.PriorityHigh), styleMuted.Render("high"),
+			priorityDot(model.PriorityNormal), styleMuted.Render("normal"),
+			priorityDot(model.PriorityLow), styleMuted.Render("low"))
+	case width >= 60:
+		return fmt.Sprintf("%s %s %s %s %s %s",
+			priorityDot(model.PriorityHigh), styleMuted.Render("hi"),
+			priorityDot(model.PriorityNormal), styleMuted.Render("mid"),
+			priorityDot(model.PriorityLow), styleMuted.Render("lo"))
+	default:
+		return ""
 	}
 }
 
@@ -68,7 +104,7 @@ func dueBadge(due *time.Time, status model.Status, now time.Time) string {
 	ty, tm, td := nl.AddDate(0, 0, 1).Date()
 	switch {
 	case dy == ny && dm == nm && dd == nd:
-		return styleMuted.Render("today " + dl.Format("15:04"))
+		return styleWarn.Render("today " + dl.Format("15:04"))
 	case dy == ty && dm == tm && dd == td:
 		return styleMuted.Render("tmrw " + dl.Format("15:04"))
 	default:

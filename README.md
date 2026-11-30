@@ -205,7 +205,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 
 | Key | Action |
 | --- | --- |
-| `Tab` / `Shift+Tab` | Move between Title, Priority, Agent, Due, and Body |
+| `Enter` / `Tab` / `Shift+Tab` | Move between Title, Priority, Agent, Due, and Body (`Enter` inserts newlines in Body) |
 | `←` / `→` / `h` / `l` / `Space` | Cycle Priority (`low` / `normal` / `high`) |
 | `↓` / `↑` / `→` (on Agent) | Cycle or accept inline agent autocomplete presets (`claude`, `agy`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, `aider`, or type any custom name; leave blank for `any`) |
 | `Ctrl+P` | Toggle live Glamour Markdown preview |

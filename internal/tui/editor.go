@@ -142,16 +142,35 @@ func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
 	var cmd tea.Cmd
 	switch e.field {
 	case edTitle:
+		if k == "enter" {
+			e.field = edPriority
+			return nil, false, e.syncFocus()
+		}
 		e.title, cmd = e.title.Update(msg)
 	case edPriority:
-		if k == "right" || k == "l" || k == " " || k == "enter" {
+		if k == "enter" {
+			e.field = edAgent
+			return nil, false, e.syncFocus()
+		} else if k == "right" || k == "l" || k == " " {
 			e.priority = cycleStep(priorityCycle, e.priority, 1)
 		} else if k == "left" || k == "h" {
 			e.priority = cycleStep(priorityCycle, e.priority, -1)
 		}
 	case edAgent:
+		if k == "enter" {
+			if sug := e.agent.CurrentSuggestion(); sug != "" && !strings.EqualFold(e.agent.Value(), sug) {
+				e.agent.SetValue(sug)
+				e.agent.CursorEnd()
+			}
+			e.field = edDue
+			return nil, false, e.syncFocus()
+		}
 		cmd = e.updateAgentInput(msg)
 	case edDue:
+		if k == "enter" {
+			e.field = edBody
+			return nil, false, e.syncFocus()
+		}
 		e.due, cmd = e.due.Update(msg)
 	case edBody:
 		e.body, cmd = e.body.Update(msg)
@@ -163,12 +182,6 @@ func (e *EditorModel) updateAgentInput(msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
 	val := e.agent.Value()
 	switch k {
-	case "enter":
-		if sug := e.agent.CurrentSuggestion(); sug != "" && !strings.EqualFold(val, sug) {
-			e.agent.SetValue(sug)
-			e.agent.CursorEnd()
-		}
-		return nil
 	case "down", "up":
 		if val == "" {
 			if k == "down" {

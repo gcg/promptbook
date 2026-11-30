@@ -484,7 +484,7 @@ func (m Model) renderFooter() string {
 	case modeOnboarding:
 		return styleFooter.Render("j/k select • space toggle • enter initialize • q quit")
 	case modeEditor:
-		return styleFooter.Render("tab next field • ctrl+p preview • ctrl+s save • esc cancel")
+		return styleFooter.Render("enter/tab next field • ctrl+p preview • ctrl+s save • esc cancel")
 	case modeSettings:
 		return styleFooter.Render("j/k move • space/←/→ adjust • enter save • esc back")
 	case modeHelp:

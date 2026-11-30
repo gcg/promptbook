@@ -30,7 +30,7 @@ Promptbook keeps prompts and todos **scoped to the repo you are in**, stored as 
 ## Highlights
 
 - **Responsive Charm TUI with Auto Light/Dark Mode** — Single-pane list/viewer for narrow tmux splits (`< 110` cols) that automatically expands to a split-pane layout at `>= 110` cols (configurable in `,` settings), with adaptive colors and Markdown styling matching your terminal background.
-- **Built-in Glamour Markdown Viewer & Editor** — Write prompts in-app without spawning `$EDITOR`, toggle live rendered Markdown preview with `Ctrl+P`, and assign agents with inline autocomplete (`claude`, `agy`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, `aider`, or any custom name).
+- **Built-in Glamour Markdown Viewer & Editor** — Write prompts in-app without spawning `$EDITOR`, get live iA Writer-style inline Markdown styling as you type (headings, bold, italic, inline code, lists, blockquotes, links), toggle full Glamour preview with `Ctrl+P`, and assign agents with inline autocomplete (`claude`, `agy`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, `aider`, or any custom name).
 - **Live Auto-Reload (`fsnotify`)** — Keep the TUI open next to an agent; changes written via the CLI appear immediately while protecting any unsaved in-app edits with a non-destructive notice.
 - **CWD-Aware Markdown Store** — Automatically discovers `.promptbook/` by walking up to your Git root (or `$HOME` outside Git). No database, no daemon, atomic file writes.
 - **Zero-Touch Root `.gitignore`** — Toggle local-only vs. git-tracked mode inside `.promptbook/.gitignore` during onboarding, via `promptbook init`, or anytime in TUI settings (`,`).

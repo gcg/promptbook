@@ -276,7 +276,7 @@ func (e EditorModel) View() string {
 	if e.preview {
 		out += styleSection.Render("PREVIEW") + "\n" + e.viewer.vp.View()
 	} else {
-		out += lbl(edBody, "Body") + "\n" + e.body.View()
+		out += lbl(edBody, "Body") + "\n" + highlightMarkdownTextarea(e.body.View(), e.body.Value())
 	}
 	return stylePaneFocused.Width(max(36, e.width-2)).Render(out)
 }

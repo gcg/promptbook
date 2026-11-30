@@ -25,6 +25,16 @@ var (
 	stylePriorityHigh   = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#DC2626", Dark: "#FB7185"}).Bold(true)
 	stylePriorityNormal = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"})
 	stylePriorityLow    = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#60A5FA"})
+
+	styleMDSyntax     = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#94A3B8", Dark: "#64748B"})
+	styleMDHeading    = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#4F46E5", Dark: "#818CF8"})
+	styleMDBold       = lipgloss.NewStyle().Bold(true)
+	styleMDItalic     = lipgloss.NewStyle().Italic(true)
+	styleMDBoldItalic = lipgloss.NewStyle().Bold(true).Italic(true)
+	styleMDCode       = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"})
+	styleMDQuote      = lipgloss.NewStyle().Italic(true).Foreground(lipgloss.AdaptiveColor{Light: "#64748B", Dark: "#94A3B8"})
+	styleMDBullet     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"})
+	styleMDLink       = lipgloss.NewStyle().Underline(true).Foreground(lipgloss.AdaptiveColor{Light: "#0369A1", Dark: "#38BDF8"})
 )
 
 func markdownStyleName() string {

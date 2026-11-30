@@ -55,6 +55,9 @@ type Model struct {
 	cursor, width, height  int
 	splitBP                int
 	focusPreview           bool
+	watchEnabled           bool
+	watchCh                <-chan PromptsChangedMsg
+	stopWatch              func() error
 }
 
 func Run(loc store.Location) error {
@@ -62,7 +65,20 @@ func Run(loc store.Location) error {
 	if loc.Exists {
 		st = store.Open(loc.StoreDir)
 	}
-	_, err := tea.NewProgram(NewModel(st, loc), tea.WithAltScreen()).Run()
+	m := NewModel(st, loc)
+	m.watchEnabled = true
+	m.startWatching()
+	var finalModel tea.Model
+	defer func() {
+		if m.stopWatch != nil {
+			_ = m.stopWatch()
+		}
+		if fm, ok := finalModel.(Model); ok && fm.stopWatch != nil {
+			_ = fm.stopWatch()
+		}
+	}()
+	var err error
+	finalModel, err = tea.NewProgram(m, tea.WithAltScreen()).Run()
 	return err
 }
 
@@ -83,7 +99,7 @@ func NewModel(st *store.Store, loc store.Location) Model {
 	return m
 }
 
-func (m Model) Init() tea.Cmd                  { return nil }
+func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
 func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
 func (m Model) InViewer() bool                 { return m.mode == modeViewer }
 func (m Model) InEditor() bool                 { return m.mode == modeEditor }
@@ -95,6 +111,14 @@ func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(ni
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case PromptsChangedMsg:
+		if m.store != nil && m.mode != modeOnboarding {
+			m.reload()
+			if m.mode == modeEditor {
+				m.editor.checkExternalChange(m.all)
+			}
+		}
+		return m, waitForWatch(m.watchCh)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if m.IsSplitPane() && m.mode == modeViewer {
@@ -124,6 +148,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.store, m.loc.StoreDir, m.loc.WorkspaceDir, m.loc.Exists = st, storeDir, ws, true
 				m.mode, m.statusMsg = modeList, "initialized "+storeDir
 				m.reload()
+				if m.watchEnabled {
+					m.startWatching()
+					return m, waitForWatch(m.watchCh)
+				}
 			}
 			return m, nil
 		case modeEditor:
@@ -271,6 +299,17 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeHelp
 	}
 	return m, nil
+}
+
+func (m *Model) startWatching() {
+	if m.store == nil || m.watchCh != nil {
+		return
+	}
+	ch, stop, err := StartWatcher(m.store.PromptsDir(), defaultWatchDebounce)
+	if err != nil {
+		return
+	}
+	m.watchCh, m.stopWatch = ch, stop
 }
 
 func (m *Model) reload() {

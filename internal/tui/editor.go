@@ -33,7 +33,7 @@ type EditorModel struct {
 	title, due, customAg           textinput.Model
 	body                           textarea.Model
 	priority                       model.Priority
-	agent, errMsg                  string
+	agent, errMsg, notice          string
 	field, agentIdx, width, height int
 	agentOpen, customMode, preview bool
 	viewer                         promptViewer
@@ -208,6 +208,27 @@ func (e *EditorModel) buildPrompt() (*model.Prompt, error) {
 	return &p, nil
 }
 
+func (e *EditorModel) checkExternalChange(prompts []model.Prompt) {
+	if e.editing == nil {
+		return
+	}
+	for _, p := range prompts {
+		if p.ID != e.editing.ID {
+			continue
+		}
+		if !p.UpdatedAt.Equal(e.editing.UpdatedAt) ||
+			p.Title != e.editing.Title ||
+			p.Body != e.editing.Body ||
+			p.Status != e.editing.Status ||
+			p.Priority != e.editing.Priority ||
+			p.Agent != e.editing.Agent {
+			e.notice = "Note: this prompt changed on disk — your unsaved edits are preserved"
+		}
+		return
+	}
+	e.notice = "Note: this prompt changed on disk (removed) — your unsaved edits are preserved"
+}
+
 func (e EditorModel) View() string {
 	lbl := func(f int, name string) string { return focusMark(e.field == f) + " " + styleMuted.Render(name+":") }
 	agentVal := "any"
@@ -217,6 +238,9 @@ func (e EditorModel) View() string {
 	out := fmt.Sprintf("%s %s\n%s %s   %s %s\n%s %s\n",
 		lbl(edTitle, "Title"), e.title.View(), lbl(edPriority, "Priority"), priorityBadge(e.priority),
 		lbl(edAgent, "Agent"), agentVal, lbl(edDue, "Due"), e.due.View())
+	if e.notice != "" {
+		out += styleAccent.Render("  "+e.notice) + "\n"
+	}
 	if e.errMsg != "" {
 		out += styleDanger.Render("  Error: "+e.errMsg) + "\n"
 	}

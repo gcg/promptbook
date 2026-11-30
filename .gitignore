@@ -1,0 +1,4 @@
+bin/
+/promptbook
+.superpowers/
+*.out

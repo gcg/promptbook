@@ -39,11 +39,10 @@ func TestEditorCreateAndPreviewToggle(t *testing.T) {
 	// Tab -> Priority (normal -> high)
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyRight})
-	// Tab -> Agent (open popup, pick claude: index 1 after 'any')
+	// Tab -> Agent (type prefix 'cl' and autocomplete 'claude' with right arrow)
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
-	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	m = updateModel(t, m, keyRune('j'))
-	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = typeText(t, m, "cl")
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyRight})
 	// Tab -> Due
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	m = typeText(t, m, "+2d")
@@ -194,16 +193,10 @@ func TestEditorEditExistingAndCustomAgent(t *testing.T) {
 		t.Fatalf("expected InEditor() == true after pressing 'e'")
 	}
 
-	// Tab to agent (Title -> Priority -> Agent), open popup, jump to last item ('custom') via 'k' or 9x 'j'.
+	// Tab to agent (Title -> Priority -> Agent) and type custom agent directly.
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
-	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	for range 9 {
-		m = updateModel(t, m, keyRune('j'))
-	}
-	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter}) // activate custom input
 	m = typeText(t, m, "my-custom-agent")
-	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter}) // confirm custom agent
 
 	// Save with Ctrl+S.
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
@@ -267,5 +260,35 @@ func TestEditorPreservesDueInstantAndScrollsPreview(t *testing.T) {
 	}
 	if saved.Due == nil || !saved.Due.Equal(origDue) {
 		t.Fatalf("expected due instant %v preserved, got %v", origDue, saved.Due)
+	}
+}
+
+func TestEditorAgentAutocompleteInShortTerminal(t *testing.T) {
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	// Short terminal height where a vertical dropdown would clip the top of the editor.
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 80, Height: 16})
+
+	m = updateModel(t, m, keyRune('n'))
+	m = typeText(t, m, "Compact terminal task")
+	// Tab -> Priority -> Agent
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+
+	// Down cycles presets directly without opening a tall popup: claude -> agy.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "Title:") || !strings.Contains(view, "agy") {
+		t.Fatalf("expected Title and inline agent 'agy' both visible in short terminal, got:\n%s", view)
+	}
+
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	if m.InEditor() {
+		t.Fatalf("expected editor to save, view:\n%s", stripANSI(m.View()))
+	}
+	prompts, _ := st.List()
+	if len(prompts) != 1 || prompts[0].Agent != "agy" {
+		t.Fatalf("expected saved prompt with agent 'agy', got %+v", prompts)
 	}
 }

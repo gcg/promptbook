@@ -1,0 +1,155 @@
+package model
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Priority string
+
+const (
+	PriorityLow    Priority = "low"
+	PriorityNormal Priority = "normal"
+	PriorityHigh   Priority = "high"
+)
+
+type Status string
+
+const (
+	StatusOpen Status = "open"
+	StatusDone Status = "done"
+)
+
+type SortMode string
+
+const (
+	SortDefault  SortMode = "default"
+	SortPriority SortMode = "priority"
+	SortCreated  SortMode = "created"
+	SortUpdated  SortMode = "updated"
+)
+
+type HistoryEntry struct {
+	At     time.Time `yaml:"at" json:"at"`
+	Actor  string    `yaml:"actor" json:"actor"`
+	Action string    `yaml:"action" json:"action"`
+	Detail string    `yaml:"detail,omitempty" json:"detail,omitempty"`
+}
+
+type Prompt struct {
+	ID        string         `json:"id"`
+	Title     string         `json:"title"`
+	Body      string         `json:"body"`
+	Priority  Priority       `json:"priority"`
+	Agent     string         `json:"agent"`
+	Due       *time.Time     `json:"due"`
+	Status    Status         `json:"status"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	History   []HistoryEntry `json:"history"`
+}
+
+func NewPrompt(id, title, body, actor string, now time.Time) Prompt {
+	p := Prompt{
+		ID:        id,
+		Title:     title,
+		Body:      body,
+		Priority:  PriorityNormal,
+		Status:    StatusOpen,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	p.AppendHistory(actor, "created", "", now)
+	return p
+}
+
+func (p *Prompt) AppendHistory(actor, action, detail string, now time.Time) {
+	p.History = append(p.History, HistoryEntry{
+		At:     now,
+		Actor:  actor,
+		Action: action,
+		Detail: detail,
+	})
+	p.UpdatedAt = now
+}
+
+func (p Prompt) MatchesAgent(agent string) bool {
+	want := strings.ToLower(strings.TrimSpace(agent))
+	if want == "" {
+		return true
+	}
+	assigned := strings.ToLower(strings.TrimSpace(p.Agent))
+	return assigned == "" || assigned == want
+}
+
+func SortPrompts(prompts []Prompt, mode SortMode, now time.Time) {
+	slices.SortStableFunc(prompts, func(a, b Prompt) int {
+		switch mode {
+		case SortPriority:
+			return compareByPriority(a, b)
+		case SortCreated:
+			return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
+		case SortUpdated:
+			return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.ID, b.ID))
+		default:
+			return compareDefault(a, b, now)
+		}
+	})
+}
+
+func compareDefault(a, b Prompt, now time.Time) int {
+	ba, bb := defaultBucket(a, now), defaultBucket(b, now)
+	if ba != bb {
+		return cmp.Compare(ba, bb)
+	}
+	switch ba {
+	case 0, 1:
+		return cmp.Or(a.Due.Compare(*b.Due), cmp.Compare(priorityRank(a.Priority), priorityRank(b.Priority)), b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
+	case 2:
+		return cmp.Or(cmp.Compare(priorityRank(a.Priority), priorityRank(b.Priority)), b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
+	default:
+		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
+	}
+}
+
+func compareByPriority(a, b Prompt) int {
+	da, db := a.Status == StatusDone, b.Status == StatusDone
+	if da != db {
+		if !da {
+			return -1
+		}
+		return 1
+	}
+	if da {
+		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.ID, b.ID))
+	}
+	return cmp.Or(cmp.Compare(priorityRank(a.Priority), priorityRank(b.Priority)), b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
+}
+
+func defaultBucket(p Prompt, now time.Time) int {
+	switch {
+	case p.Status == StatusDone:
+		return 3
+	case p.Due == nil:
+		return 2
+	case p.Due.Before(now):
+		return 0
+	default:
+		return 1
+	}
+}
+
+func priorityRank(p Priority) int {
+	switch p {
+	case PriorityHigh:
+		return 0
+	case PriorityNormal, "":
+		return 1
+	case PriorityLow:
+		return 2
+	default:
+		return 3
+	}
+}

@@ -1,9 +1,14 @@
 package main
 
 import (
-	"fmt"
 	"io"
 	"os"
+
+	"github.com/charmbracelet/x/term"
+	"github.com/gcg/promtbook/internal/cli"
+	"github.com/gcg/promtbook/internal/store"
+	"github.com/gcg/promtbook/internal/tui"
+	"github.com/spf13/cobra"
 )
 
 var version = "dev"
@@ -12,11 +17,16 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, _ io.Writer) int {
-	if len(args) > 0 && (args[0] == "--version" || args[0] == "-v") {
-		fmt.Fprintf(stdout, "promptbook %s\n", version)
-		return 0
+func run(args []string, stdout, stderr io.Writer) int {
+	var cmd *cobra.Command
+	launchTUI := func(store.Location) error { return cmd.Help() }
+	if f, ok := stdout.(*os.File); ok && term.IsTerminal(f.Fd()) && term.IsTerminal(os.Stdin.Fd()) {
+		launchTUI = tui.Run
 	}
-	fmt.Fprintln(stdout, "Usage: promptbook [--version|-v]")
+	cmd = cli.NewRootCmd(cli.RootOptions{Version: version, Stdout: stdout, Stderr: stderr, Stdin: os.Stdin, LaunchTUI: launchTUI})
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		return 1
+	}
 	return 0
 }

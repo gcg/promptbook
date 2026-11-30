@@ -46,6 +46,51 @@ func TestParseDue(t *testing.T) {
 			want:  time.Date(2026, 12, 1, 7, 0, 0, 0, loc),
 		},
 		{
+			name:  "tomorrow 9am",
+			input: "tomorrow 9am",
+			want:  time.Date(2026, 12, 1, 9, 0, 0, 0, loc),
+		},
+		{
+			name:  "tomorrow 9:30 pm",
+			input: "tomorrow 9:30 pm",
+			want:  time.Date(2026, 12, 1, 21, 30, 0, 0, loc),
+		},
+		{
+			name:  "tomorrow 12am midnight",
+			input: "tomorrow 12am",
+			want:  time.Date(2026, 12, 1, 0, 0, 0, 0, loc),
+		},
+		{
+			name:  "tomorrow 12pm noon",
+			input: "tomorrow 12pm",
+			want:  time.Date(2026, 12, 1, 12, 0, 0, 0, loc),
+		},
+		{
+			name:  "tomorrow single digit 24h",
+			input: "tomorrow 9:00",
+			want:  time.Date(2026, 12, 1, 9, 0, 0, 0, loc),
+		},
+		{
+			name:  "today uppercase PM",
+			input: "today 5PM",
+			want:  time.Date(2026, 11, 30, 17, 0, 0, 0, loc),
+		},
+		{
+			name:  "date with 12h time",
+			input: "2026-12-01 9am",
+			want:  time.Date(2026, 12, 1, 9, 0, 0, 0, loc),
+		},
+		{
+			name:  "standalone 12h time",
+			input: "9am",
+			want:  time.Date(2026, 11, 30, 9, 0, 0, 0, loc),
+		},
+		{
+			name:  "standalone 24h time",
+			input: "18:30",
+			want:  time.Date(2026, 11, 30, 18, 30, 0, 0, loc),
+		},
+		{
 			name:  "tomorrow without time",
 			input: "tomorrow",
 			want:  time.Date(2026, 12, 1, 0, 0, 0, 0, loc),
@@ -88,6 +133,11 @@ func TestParseDue(t *testing.T) {
 		{
 			name:    "invalid today time",
 			input:   "today 25:99",
+			wantErr: true,
+		},
+		{
+			name:    "invalid 12h hour",
+			input:   "tomorrow 13pm",
 			wantErr: true,
 		},
 	}

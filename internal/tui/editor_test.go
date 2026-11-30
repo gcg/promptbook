@@ -114,6 +114,73 @@ func TestEditorInvalidDueShowsInlineError(t *testing.T) {
 	}
 }
 
+func TestEditorErrorFocusesInvalidFieldEvenInPreview(t *testing.T) {
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	m = updateModel(t, m, keyRune('n'))
+	m = typeText(t, m, "Deploy check")
+	// Tab to due and enter an invalid value.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = typeText(t, m, "bad")
+	// Toggle preview on, then attempt save.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlP})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	if !m.InEditor() {
+		t.Fatalf("expected editor to remain open on invalid due")
+	}
+
+	// Due field must now be focused and editable despite preview being active.
+	for range len("bad") {
+		m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyBackspace})
+	}
+	m = typeText(t, m, "tomorrow 9am")
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	if m.InEditor() {
+		t.Fatalf("expected editor to save after fixing due to 'tomorrow 9am', view:\n%s", stripANSI(m.View()))
+	}
+
+	prompts, warns := st.List()
+	if len(warns) > 0 || len(prompts) != 1 || prompts[0].Due == nil {
+		t.Fatalf("expected 1 saved prompt with due date, got prompts=%d warns=%v", len(prompts), warns)
+	}
+	dueLocal := prompts[0].Due.Local()
+	if dueLocal.Hour() != 9 || dueLocal.Minute() != 0 {
+		t.Fatalf("expected due at 09:00 local, got %v", dueLocal)
+	}
+}
+
+func TestEditorEmptyTitleErrorFocusesTitle(t *testing.T) {
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	m = updateModel(t, m, keyRune('n'))
+	// Move to body without entering a title.
+	for range 4 {
+		m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	}
+	m = typeText(t, m, "Body text")
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	if !m.InEditor() {
+		t.Fatalf("expected editor to remain open when title is empty")
+	}
+
+	// Title must now be focused; typing immediately fills title and allows save.
+	m = typeText(t, m, "Recovered title")
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	if m.InEditor() {
+		t.Fatalf("expected save to succeed after typing title, view:\n%s", stripANSI(m.View()))
+	}
+	prompts, _ := st.List()
+	if len(prompts) != 1 || prompts[0].Title != "Recovered title" {
+		t.Fatalf("expected saved prompt with title 'Recovered title', got %+v", prompts)
+	}
+}
+
 func TestEditorEditExistingAndCustomAgent(t *testing.T) {
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	existing := model.NewPrompt("ed0001", "Original title", "Original body", "user", now)

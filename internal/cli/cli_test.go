@@ -278,3 +278,32 @@ func TestRootLaunchesTUIWhenNoAgentFlag(t *testing.T) {
 		t.Fatalf("expected WorkspaceDir %q, got %q", filepath.Clean(dir), gotLoc.WorkspaceDir)
 	}
 }
+
+func TestInitPreservesExistingGitTrackingMode(t *testing.T) {
+	dir := t.TempDir()
+
+	if _, stderr, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "init", "--git-track"); err != nil {
+		t.Fatalf("init --git-track failed: %v (stderr: %s)", err, stderr)
+	}
+	s := store.Open(filepath.Join(dir, store.DirName))
+	if s.IsGitIgnored() {
+		t.Fatalf("expected store to be git-tracked")
+	}
+
+	// Re-running init without flags must preserve git-tracked mode.
+	out, stderr, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "init")
+	if err != nil {
+		t.Fatalf("re-running init failed: %v (stderr: %s)", err, stderr)
+	}
+	if s.IsGitIgnored() {
+		t.Fatalf("expected re-running init without flags to preserve git-tracked mode, output: %s", out)
+	}
+
+	// Explicitly passing --git-ignore flips it to gitignored.
+	if _, stderr, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "init", "--git-ignore"); err != nil {
+		t.Fatalf("init --git-ignore failed: %v (stderr: %s)", err, stderr)
+	}
+	if !s.IsGitIgnored() {
+		t.Fatalf("expected init --git-ignore to enable gitignore")
+	}
+}

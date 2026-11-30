@@ -231,7 +231,11 @@ func (a *app) newInitCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := store.Init(loc.StoreDir, !gitTrack)
+			ignore := !gitTrack
+			if loc.Exists && !gitTrack && !gitIgnore {
+				ignore = store.Open(loc.StoreDir).IsGitIgnored()
+			}
+			s, err := store.Init(loc.StoreDir, ignore)
 			if err != nil {
 				return err
 			}

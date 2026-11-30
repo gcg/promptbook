@@ -292,3 +292,42 @@ func TestEditorAgentAutocompleteInShortTerminal(t *testing.T) {
 		t.Fatalf("expected saved prompt with agent 'agy', got %+v", prompts)
 	}
 }
+
+func TestEditorEnterAdvancesFieldsAndNewlinesInBody(t *testing.T) {
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	m = updateModel(t, m, keyRune('n'))
+	// Title -> Enter -> Priority
+	m = typeText(t, m, "Quick entry task")
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	// Priority (bump to high with Space) -> Enter -> Agent
+	m = updateModel(t, m, keyRune(' '))
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	// Agent (type prefix 'cl', Enter accepts 'claude' and advances to Due)
+	m = typeText(t, m, "cl")
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	// Due -> Enter -> Body
+	m = typeText(t, m, "tomorrow 9am")
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	// Body: Enter inserts newlines as usual
+	m = typeText(t, m, "Line 1\nLine 2")
+
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	if m.InEditor() {
+		t.Fatalf("expected save to succeed, view:\n%s", stripANSI(m.View()))
+	}
+
+	prompts, warns := st.List()
+	if len(warns) > 0 || len(prompts) != 1 {
+		t.Fatalf("expected 1 saved prompt (warns=%v), got %d", warns, len(prompts))
+	}
+	p := prompts[0]
+	if p.Title != "Quick entry task" || p.Priority != model.PriorityHigh || p.Agent != "claude" || p.Due == nil {
+		t.Fatalf("unexpected saved fields: %+v", p)
+	}
+	if p.Body != "Line 1\nLine 2" {
+		t.Fatalf("expected multiline body preserved, got %q", p.Body)
+	}
+}

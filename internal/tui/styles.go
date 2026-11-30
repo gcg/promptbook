@@ -7,39 +7,27 @@ import (
 
 const splitPaneBreakpoint = 110
 
-type styles struct {
-	header, section, row, rowSelected, rowDone, muted, accent, danger lipgloss.Style
-	badgeHigh, badgeNormal, badgeLow, pane, paneFocused, footer       lipgloss.Style
-}
+var (
+	styleHeader      = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("62")).Padding(0, 1)
+	styleSection     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("245"))
+	styleRow         = lipgloss.NewStyle().Padding(0, 1)
+	styleRowSelected = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("230")).Background(lipgloss.Color("238")).Padding(0, 1)
+	styleRowDone     = lipgloss.NewStyle().Foreground(lipgloss.Color("243")).Padding(0, 1)
+	styleMuted       = lipgloss.NewStyle().Foreground(lipgloss.Color("244"))
+	styleAccent      = lipgloss.NewStyle().Foreground(lipgloss.Color("81")).Bold(true)
+	styleDanger      = lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Bold(true)
+	stylePane        = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("238")).Padding(0, 1)
+	stylePaneFocused = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("62")).Padding(0, 1)
+	styleFooter      = lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Padding(0, 1)
+)
 
-func defaultStyles() styles {
-	type c = lipgloss.Color
-	s := lipgloss.NewStyle
-	return styles{
-		header:      s().Bold(true).Foreground(c("230")).Background(c("62")).Padding(0, 1),
-		section:     s().Bold(true).Foreground(c("245")).MarginTop(1),
-		row:         s().Padding(0, 1),
-		rowSelected: s().Bold(true).Foreground(c("230")).Background(c("238")).Padding(0, 1),
-		rowDone:     s().Foreground(c("243")).Padding(0, 1),
-		muted:       s().Foreground(c("244")),
-		accent:      s().Foreground(c("81")).Bold(true),
-		danger:      s().Foreground(c("203")).Bold(true),
-		badgeHigh:   s().Foreground(c("203")).Bold(true),
-		badgeNormal: s().Foreground(c("214")),
-		badgeLow:    s().Foreground(c("75")),
-		pane:        s().Border(lipgloss.RoundedBorder()).BorderForeground(c("238")).Padding(0, 1),
-		paneFocused: s().Border(lipgloss.RoundedBorder()).BorderForeground(c("62")).Padding(0, 1),
-		footer:      s().Foreground(c("245")).Padding(0, 1),
-	}
-}
-
-func (s styles) priorityBadge(p model.Priority) string {
+func priorityBadge(p model.Priority) string {
 	switch p {
 	case model.PriorityHigh:
-		return s.badgeHigh.Render("[high]")
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("203")).Bold(true).Render("[high]")
 	case model.PriorityLow:
-		return s.badgeLow.Render("[low]")
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[low]")
 	default:
-		return s.badgeNormal.Render("[normal]")
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render("[normal]")
 	}
 }

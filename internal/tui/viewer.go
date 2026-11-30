@@ -3,52 +3,45 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/gcg/promtbook/internal/model"
 )
 
 type promptViewer struct {
-	vp     viewport.Model
-	styles styles
-	width  int
-}
-
-func newPromptViewer(st styles) promptViewer {
-	return promptViewer{vp: viewport.New(60, 20), styles: st, width: 60}
+	vp                         viewport.Model
+	width, rendererWrap, lastW int
+	renderer                   *glamour.TermRenderer
+	lastID                     string
+	lastUpdated                time.Time
+	rendered                   bool
 }
 
 func (v *promptViewer) setSize(w, h int) {
-	v.width = max(10, w)
-	v.vp.Width, v.vp.Height = v.width, max(4, h)
+	v.width, v.vp.Width, v.vp.Height = max(10, w), max(10, w), max(4, h)
 }
 
 func (v *promptViewer) setPrompt(p *model.Prompt) {
+	var id string
+	var updated time.Time
+	if p != nil {
+		id, updated = p.ID, p.UpdatedAt
+	}
+	if v.rendered && v.lastID == id && v.lastUpdated.Equal(updated) && v.lastW == v.width {
+		return
+	}
+	v.lastID, v.lastUpdated, v.lastW, v.rendered = id, updated, v.width, true
 	if p == nil {
-		v.vp.SetContent(v.styles.muted.Render("No prompt selected."))
+		v.vp.SetContent(styleMuted.Render("No prompt selected."))
 	} else {
 		v.vp.SetContent(v.renderPrompt(*p))
 	}
 	v.vp.GotoTop()
 }
 
-func (v *promptViewer) update(msg tea.Msg) tea.Cmd {
-	var cmd tea.Cmd
-	v.vp, cmd = v.vp.Update(msg)
-	return cmd
-}
-
-func (v promptViewer) view() string { return v.vp.View() }
-
-func (v promptViewer) renderPrompt(p model.Prompt) string {
-	var b strings.Builder
-	statusLabel := "[open]"
-	if p.Status == model.StatusDone {
-		statusLabel = "[done]"
-	}
-	fmt.Fprintf(&b, "%s  %s %s\n", v.styles.accent.Render(p.Title), v.styles.priorityBadge(p.Priority), v.styles.muted.Render(statusLabel))
+func (v *promptViewer) renderPrompt(p model.Prompt) string {
 	meta := []string{"id: " + p.ID}
 	if p.Agent != "" {
 		meta = append(meta, "agent: @"+p.Agent)
@@ -56,29 +49,34 @@ func (v promptViewer) renderPrompt(p model.Prompt) string {
 	if p.Due != nil {
 		meta = append(meta, "due: "+p.Due.Format("2006-01-02 15:04"))
 	}
-	b.WriteString(v.styles.muted.Render(strings.Join(meta, "  •  ")) + "\n\n")
-	if body := strings.TrimSpace(p.Body); body == "" {
-		b.WriteString(v.styles.muted.Render("(no description)") + "\n")
-	} else {
-		b.WriteString(renderMarkdown(body, v.width-2))
+	body := styleMuted.Render("(no description)") + "\n"
+	if trimmed := strings.TrimSpace(p.Body); trimmed != "" {
+		body = v.renderMarkdown(trimmed, max(20, v.width-2))
 	}
-	b.WriteString("\n" + v.styles.section.Render("ACTIVITY LOG") + "\n")
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s  %s %s\n%s\n\n%s\n%s\n",
+		styleAccent.Render(p.Title), priorityBadge(p.Priority), styleMuted.Render("["+string(p.Status)+"]"),
+		styleMuted.Render(strings.Join(meta, "  •  ")), body, styleSection.Render("ACTIVITY LOG"))
 	if len(p.History) == 0 {
-		b.WriteString(v.styles.muted.Render("  (no activity)") + "\n")
+		b.WriteString(styleMuted.Render("  (no activity)") + "\n")
 	}
 	for _, h := range p.History {
 		line := fmt.Sprintf("  %s  %-8s  %s", h.At.Format("2006-01-02 15:04"), h.Actor, h.Action)
 		if h.Detail != "" {
 			line += " — " + h.Detail
 		}
-		b.WriteString(v.styles.muted.Render(line) + "\n")
+		b.WriteString(styleMuted.Render(line) + "\n")
 	}
 	return b.String()
 }
 
-func renderMarkdown(md string, wrap int) string {
-	if r, err := glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(max(20, wrap))); err == nil {
-		if out, err := r.Render(md); err == nil {
+func (v *promptViewer) renderMarkdown(md string, wrap int) string {
+	if v.renderer == nil || v.rendererWrap != wrap {
+		v.renderer, _ = glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(wrap))
+		v.rendererWrap = wrap
+	}
+	if v.renderer != nil {
+		if out, err := v.renderer.Render(md); err == nil {
 			return strings.TrimRight(out, "\n") + "\n"
 		}
 	}

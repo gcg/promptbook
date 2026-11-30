@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -210,5 +211,37 @@ func TestNarrowDrillInViewer(t *testing.T) {
 	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
 	if m.InViewer() {
 		t.Fatalf("expected InViewer() == false after pressing esc")
+	}
+}
+
+func TestListScrollsWithinViewportHeight(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	prompts := make([]model.Prompt, 25)
+	for i := range prompts {
+		prompts[i] = model.NewPrompt(fmt.Sprintf("p%05d", i), fmt.Sprintf("Prompt item %02d", i), "body", "user", now.Add(-time.Duration(i)*time.Minute))
+	}
+	st, loc := setupTestStore(t, prompts...)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 80, Height: 12})
+
+	lines := strings.Split(stripANSI(m.View()), "\n")
+	if len(lines) > 12 {
+		t.Fatalf("expected view height <= 12 lines, got %d", len(lines))
+	}
+	if !strings.Contains(lines[0], "promptbook") {
+		t.Fatalf("expected header on first line, got %q", lines[0])
+	}
+
+	// Navigate down 20 rows and ensure height stays bounded and item 20 is visible.
+	for range 20 {
+		m = updateModel(t, m, keyRune('j'))
+	}
+	view := stripANSI(m.View())
+	lines = strings.Split(view, "\n")
+	if len(lines) > 12 {
+		t.Fatalf("expected scrolled view height <= 12 lines, got %d", len(lines))
+	}
+	if !strings.Contains(view, "Prompt item 20") {
+		t.Fatalf("expected Prompt item 20 in scrolled viewport, got:\n%s", view)
 	}
 }

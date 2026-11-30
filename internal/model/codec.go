@@ -1,0 +1,113 @@
+package model
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+type frontmatter struct {
+	ID        string         `yaml:"id"`
+	Title     string         `yaml:"title"`
+	Priority  Priority       `yaml:"priority"`
+	Agent     *string        `yaml:"agent"`
+	Due       *time.Time     `yaml:"due"`
+	Status    Status         `yaml:"status"`
+	CreatedAt time.Time      `yaml:"created_at"`
+	UpdatedAt time.Time      `yaml:"updated_at"`
+	History   []HistoryEntry `yaml:"history,omitempty"`
+}
+
+func MarshalPrompt(p Prompt) ([]byte, error) {
+	fm := frontmatter{
+		ID: p.ID, Title: p.Title, Priority: p.Priority, Due: p.Due,
+		Status: p.Status, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, History: p.History,
+	}
+	if p.Agent != "" {
+		a := p.Agent
+		fm.Agent = &a
+	}
+
+	yamlBytes, err := yaml.Marshal(fm)
+	if err != nil {
+		return nil, fmt.Errorf("marshal frontmatter: %w", err)
+	}
+
+	var buf bytes.Buffer
+	buf.WriteString("---\n")
+	buf.Write(yamlBytes)
+	if len(yamlBytes) > 0 && yamlBytes[len(yamlBytes)-1] != '\n' {
+		buf.WriteByte('\n')
+	}
+	buf.WriteString("---\n")
+	if p.Body != "" {
+		buf.WriteByte('\n')
+		buf.WriteString(p.Body)
+		buf.WriteByte('\n')
+	}
+	return buf.Bytes(), nil
+}
+
+func UnmarshalPrompt(data []byte) (Prompt, error) {
+	s := strings.ReplaceAll(string(data), "\r\n", "\n")
+	if !strings.HasPrefix(s, "---\n") {
+		return Prompt{}, errors.New("prompt missing opening frontmatter delimiter")
+	}
+
+	fmRaw, body, ok := splitFrontmatter(s[4:])
+	if !ok {
+		return Prompt{}, errors.New("prompt missing closing frontmatter delimiter")
+	}
+
+	var fm frontmatter
+	if err := yaml.Unmarshal([]byte(fmRaw), &fm); err != nil {
+		return Prompt{}, fmt.Errorf("unmarshal frontmatter: %w", err)
+	}
+
+	p := Prompt{
+		ID: fm.ID, Title: fm.Title,
+		Body:     strings.TrimSuffix(strings.TrimPrefix(body, "\n"), "\n"),
+		Priority: cmpPriority(fm.Priority), Due: fm.Due, Status: cmpStatus(fm.Status),
+		CreatedAt: fm.CreatedAt, UpdatedAt: fm.UpdatedAt, History: fm.History,
+	}
+	if fm.Agent != nil {
+		p.Agent = *fm.Agent
+	}
+	return p, nil
+}
+
+func splitFrontmatter(rest string) (fmRaw, body string, ok bool) {
+	for pos := 0; pos <= len(rest); {
+		nl := strings.IndexByte(rest[pos:], '\n')
+		line, nextPos := rest[pos:], len(rest)
+		if nl != -1 {
+			line, nextPos = rest[pos:pos+nl], pos+nl+1
+		}
+		if line == "---" {
+			return rest[:pos], rest[nextPos:], true
+		}
+		if nl == -1 {
+			break
+		}
+		pos = nextPos
+	}
+	return "", "", false
+}
+
+func cmpPriority(p Priority) Priority {
+	if p == "" {
+		return PriorityNormal
+	}
+	return p
+}
+
+func cmpStatus(s Status) Status {
+	if s == "" {
+		return StatusOpen
+	}
+	return s
+}

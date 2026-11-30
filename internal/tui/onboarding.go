@@ -11,13 +11,15 @@ import (
 type OnboardingModel struct {
 	loc                                 store.Location
 	hasGitChoice, useGitRoot, gitIgnore bool
-	field                               int
+	field, width                        int
 	errMsg                              string
 }
 
 func NewOnboardingModel(loc store.Location) OnboardingModel {
-	return OnboardingModel{loc: loc, hasGitChoice: loc.GitRoot != "" && filepath.Clean(loc.GitRoot) != filepath.Clean(loc.WorkspaceDir)}
+	return OnboardingModel{loc: loc, hasGitChoice: loc.GitRoot != "" && filepath.Clean(loc.GitRoot) != filepath.Clean(loc.WorkspaceDir), width: 80}
 }
+
+func (o *OnboardingModel) SetWidth(w int) { o.width = w }
 
 func (o *OnboardingModel) Update(msg tea.KeyMsg) (string, string, bool, bool) {
 	o.errMsg = ""
@@ -62,5 +64,9 @@ func (o OnboardingModel) View() string {
 	if o.errMsg != "" {
 		out += "\n" + styleDanger.Render("Error: "+o.errMsg)
 	}
-	return stylePaneFocused.Render(out)
+	w := o.width
+	if w <= 0 {
+		w = 80
+	}
+	return stylePaneFocused.Width(max(20, w-2)).Render(out)
 }

@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/gcg/promtbook/internal/cli"
 	"github.com/gcg/promtbook/internal/store"
 	"github.com/gcg/promtbook/internal/tui"
@@ -19,10 +20,8 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	var cmd *cobra.Command
 	launchTUI := func(store.Location) error { return cmd.Help() }
-	if f, ok := stdout.(*os.File); ok {
-		if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
-			launchTUI = tui.Run
-		}
+	if f, ok := stdout.(*os.File); ok && term.IsTerminal(f.Fd()) && term.IsTerminal(os.Stdin.Fd()) {
+		launchTUI = tui.Run
 	}
 	cmd = cli.NewRootCmd(cli.RootOptions{Version: version, Stdout: stdout, Stderr: stderr, Stdin: os.Stdin, LaunchTUI: launchTUI})
 	cmd.SetArgs(args)

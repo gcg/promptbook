@@ -47,7 +47,7 @@ func (v *promptViewer) renderPrompt(p model.Prompt) string {
 		meta = append(meta, "agent: @"+p.Agent)
 	}
 	if p.Due != nil {
-		meta = append(meta, "due: "+p.Due.Format("2006-01-02 15:04"))
+		meta = append(meta, "due: "+p.Due.Local().Format("2006-01-02 15:04"))
 	}
 	body := styleMuted.Render("(no description)") + "\n"
 	if trimmed := strings.TrimSpace(p.Body); trimmed != "" {
@@ -61,7 +61,7 @@ func (v *promptViewer) renderPrompt(p model.Prompt) string {
 		b.WriteString(styleMuted.Render("  (no activity)") + "\n")
 	}
 	for _, h := range p.History {
-		line := fmt.Sprintf("  %s  %-8s  %s", h.At.Format("2006-01-02 15:04"), h.Actor, h.Action)
+		line := fmt.Sprintf("  %s  %-8s  %s", h.At.Local().Format("2006-01-02 15:04"), h.Actor, h.Action)
 		if h.Detail != "" {
 			line += " — " + h.Detail
 		}

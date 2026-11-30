@@ -31,7 +31,8 @@ func TestOnboardingCreatesStoreWithGitIgnoreChoice(t *testing.T) {
 		t.Fatalf("expected InOnboarding() == true when loc.Exists == false")
 	}
 	view := stripANSI(m.View())
-	if !strings.Contains(view, sub) || !strings.Contains(view, root) {
+	compact := strings.NewReplacer("│", "", " ", "", "\n", "").Replace(view)
+	if !strings.Contains(compact, sub) || !strings.Contains(compact, root) {
 		t.Fatalf("expected onboarding to offer CWD and git root, got:\n%s", view)
 	}
 

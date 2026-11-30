@@ -11,12 +11,12 @@ type SettingsModel struct {
 	store                  *store.Store
 	cfg                    store.Config
 	gitIgnore, showGitHint bool
-	field                  int
+	field, width           int
 	errMsg                 string
 }
 
 func NewSettingsModel(st *store.Store) SettingsModel {
-	s := SettingsModel{store: st, cfg: store.DefaultConfig()}
+	s := SettingsModel{store: st, cfg: store.DefaultConfig(), width: 80}
 	if st != nil {
 		if loaded, err := st.LoadConfig(); err == nil {
 			s.cfg = loaded
@@ -25,6 +25,8 @@ func NewSettingsModel(st *store.Store) SettingsModel {
 	}
 	return s
 }
+
+func (s *SettingsModel) SetWidth(w int) { s.width = w }
 
 func (s *SettingsModel) Update(msg tea.KeyMsg) (bool, bool) {
 	switch k := msg.String(); k {
@@ -77,5 +79,9 @@ func (s SettingsModel) View() string {
 	if s.errMsg != "" {
 		out += "\n" + styleDanger.Render("Error: "+s.errMsg)
 	}
-	return stylePaneFocused.Render(out)
+	w := s.width
+	if w <= 0 {
+		w = 80
+	}
+	return stylePaneFocused.Width(max(20, w-2)).Render(out)
 }

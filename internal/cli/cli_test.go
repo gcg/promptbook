@@ -353,3 +353,48 @@ func TestSkillPrintInstallAndAliasCommands(t *testing.T) {
 		t.Fatalf("expected alias line in %s, got:\n%s", wantRC, string(rcData))
 	}
 }
+
+func TestMarkdownFormatOverdueIndicator(t *testing.T) {
+	dir := t.TempDir()
+	s, err := store.Init(filepath.Join(dir, store.DirName), true)
+	if err != nil {
+		t.Fatalf("init store: %v", err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	past := now.Add(-1 * time.Hour)
+	future := now.Add(24 * time.Hour)
+
+	pOverdue := model.NewPrompt("ov0001", "Overdue Open", "", "user", now)
+	pOverdue.Due = &past
+	pFuture := model.NewPrompt("fu0001", "Future Open", "", "user", now)
+	pFuture.Due = &future
+	pDonePast := model.NewPrompt("dp0001", "Done Past", "", "user", now)
+	pDonePast.Status = model.StatusDone
+	pDonePast.Due = &past
+
+	for _, p := range []*model.Prompt{&pOverdue, &pFuture, &pDonePast} {
+		if err := s.Save(p); err != nil {
+			t.Fatalf("save %s: %v", p.ID, err)
+		}
+	}
+
+	out, stderr, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "list", "--status", "all")
+	if err != nil {
+		t.Fatalf("list failed: %v (stderr: %s)", err, stderr)
+	}
+	wantOverdue := "due: " + past.Format(time.RFC3339) + " (OVERDUE)"
+	if !strings.Contains(out, wantOverdue) {
+		t.Fatalf("expected overdue indicator %q in output:\n%s", wantOverdue, out)
+	}
+	if strings.Contains(out, future.Format(time.RFC3339)+" (OVERDUE)") {
+		t.Fatalf("did not expect OVERDUE on future prompt:\n%s", out)
+	}
+	// Done prompt with past due must not show (OVERDUE) on its metadata line.
+	doneIdx := strings.Index(out, "## [dp0001] Done Past")
+	if doneIdx == -1 {
+		t.Fatalf("expected Done Past in output:\n%s", out)
+	}
+	if strings.Contains(out[doneIdx:], "(OVERDUE)") {
+		t.Fatalf("did not expect OVERDUE on completed prompt:\n%s", out[doneIdx:])
+	}
+}

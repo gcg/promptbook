@@ -73,7 +73,11 @@ func writePromptMarkdown(w io.Writer, p model.Prompt) error {
 	}
 	meta := []string{"status: " + string(p.Status), "priority: " + string(p.Priority), "agent: " + agent}
 	if p.Due != nil {
-		meta = append(meta, "due: "+p.Due.Format(time.RFC3339))
+		dueStr := "due: " + p.Due.Format(time.RFC3339)
+		if p.Status == model.StatusOpen && p.Due.Before(time.Now()) {
+			dueStr += " (OVERDUE)"
+		}
+		meta = append(meta, dueStr)
 	}
 	if _, err := fmt.Fprintf(w, "## [%s] %s\n- %s\n", p.ID, p.Title, strings.Join(meta, " | ")); err != nil {
 		return err

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"time"
+
 	"github.com/charmbracelet/lipgloss"
 	"github.com/gcg/promtbook/internal/model"
 )
@@ -29,5 +31,26 @@ func priorityBadge(p model.Priority) string {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("75")).Render("[low]")
 	default:
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Render("[normal]")
+	}
+}
+
+func dueBadge(due *time.Time, status model.Status, now time.Time) string {
+	if due == nil || status != model.StatusOpen {
+		return ""
+	}
+	if due.Before(now) {
+		return styleDanger.Render("OVERDUE")
+	}
+	dl, nl := due.Local(), now.Local()
+	dy, dm, dd := dl.Date()
+	ny, nm, nd := nl.Date()
+	ty, tm, td := nl.AddDate(0, 0, 1).Date()
+	switch {
+	case dy == ny && dm == nm && dd == nd:
+		return styleMuted.Render("today " + dl.Format("15:04"))
+	case dy == ty && dm == tm && dd == td:
+		return styleMuted.Render("tmrw " + dl.Format("15:04"))
+	default:
+		return styleMuted.Render(dl.Format("01-02 15:04"))
 	}
 }

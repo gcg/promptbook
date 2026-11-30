@@ -88,6 +88,7 @@ func NewModel(st *store.Store, loc store.Location) Model {
 	m := Model{store: st, loc: loc, viewer: promptViewer{vp: viewport.New(60, 20), width: 60}, searchInput: ti, filter: FilterAll, sort: model.SortDefault, width: 80, height: 24, splitBP: splitPaneBreakpoint}
 	if !loc.Exists {
 		m.mode, m.onboarding = modeOnboarding, NewOnboardingModel(loc)
+		m.onboarding.SetWidth(m.width)
 		return m
 	}
 	if st != nil {
@@ -107,6 +108,7 @@ func (m Model) InOnboarding() bool             { return m.mode == modeOnboarding
 func (m Model) InSettings() bool               { return m.mode == modeSettings }
 func (m Model) SortMode() model.SortMode       { return m.sort }
 func (m Model) FilterMode() FilterMode         { return m.filter }
+func (m Model) ViewerWidth() int               { return m.viewer.width }
 func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(nil), m.visible...) }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -127,6 +129,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode == modeEditor {
 			m.editor.SetSize(m.width, m.height)
 		}
+		m.onboarding.SetWidth(m.width)
+		m.settings.SetWidth(m.width)
 		m.resizeViewer()
 		m.syncViewer()
 	case tea.KeyMsg:
@@ -280,6 +284,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, textinput.Blink
 	case ",":
 		m.settings, m.mode = NewSettingsModel(m.store), modeSettings
+		m.settings.SetWidth(m.width)
 	case "d":
 		if m.selectedPrompt() != nil {
 			m.mode = modeConfirmDelete
@@ -382,7 +387,8 @@ func (m *Model) syncViewer() {
 func (m *Model) resizeViewer() {
 	bodyH := max(4, m.height-2)
 	if m.IsSplitPane() {
-		m.viewer.setSize(m.width-max(36, m.width*42/100)-4, max(4, bodyH-2))
+		rsW := max(20, m.width-max(36, m.width*42/100)-4)
+		m.viewer.setSize(max(18, rsW-2), max(4, bodyH-2))
 		return
 	}
 	m.viewer.setSize(m.width-2, bodyH)
@@ -398,7 +404,7 @@ func (m Model) View() string {
 	case modeSettings:
 		body = m.settings.View()
 	case modeHelp:
-		body = stylePaneFocused.Render(styleAccent.Render("Keybindings") + "\n  j/k, ↑/↓ navigate/scroll • enter view/focus • esc back/clear\n  n new • e edit • space done • d del • f filter • / search • s sort • , settings • ? help • q quit")
+		body = stylePaneFocused.Width(max(20, m.width-2)).Render(styleAccent.Render("Keybindings") + "\n  j/k, ↑/↓ navigate/scroll • enter view/focus • esc back/clear\n  n new • e edit • space done • d del • f filter • / search • s sort • , settings • ? help • q quit")
 	case modeViewer:
 		body = m.viewer.vp.View()
 	default:
@@ -425,7 +431,7 @@ func (m Model) renderList(width, height int) string {
 	if len(m.visible) == 0 {
 		return styleMuted.Render("  No prompts match the current filter.")
 	}
-	lines, cursorLine := make([]string, 0, len(m.visible)+2), 0
+	lines, cursorLine, now := make([]string, 0, len(m.visible)+2), 0, time.Now()
 	var lastSection model.Status
 	for i, p := range m.visible {
 		if i == 0 || p.Status != lastSection {
@@ -438,7 +444,7 @@ func (m Model) renderList(width, height int) string {
 		if i == m.cursor {
 			cursorLine = len(lines)
 		}
-		check, agent, badge, title, st := "[ ]", "", priorityBadge(p.Priority), p.Title, styleRow
+		check, agent, due, badge, title, st := "[ ]", "", "", priorityBadge(p.Priority), p.Title, styleRow
 		if p.Status == model.StatusDone {
 			check, st = "[x]", styleRowDone
 		}
@@ -448,10 +454,13 @@ func (m Model) renderList(width, height int) string {
 		if p.Agent != "" {
 			agent = " @" + p.Agent
 		}
-		if avail := width - (lipgloss.Width(check) + 1 + lipgloss.Width(badge) + 1 + lipgloss.Width(agent) + 2); width > 0 && avail > 3 && len([]rune(title)) > avail {
+		if db := dueBadge(p.Due, p.Status, now); db != "" {
+			due = " " + db
+		}
+		if avail := width - (lipgloss.Width(check) + 1 + lipgloss.Width(badge) + 1 + lipgloss.Width(agent) + lipgloss.Width(due) + 2); width > 0 && avail > 3 && len([]rune(title)) > avail {
 			title = string([]rune(title)[:avail-3]) + "..."
 		}
-		lines = append(lines, st.Render(fmt.Sprintf("%s %s %s%s", check, badge, title, agent)))
+		lines = append(lines, st.Render(fmt.Sprintf("%s %s %s%s%s", check, badge, title, agent, due)))
 	}
 	if height > 0 && len(lines) > height {
 		start := min(max(0, cursorLine-height/2), len(lines)-height)

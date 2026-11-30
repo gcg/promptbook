@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/gcg/promtbook/internal/model"
 	"github.com/gcg/promtbook/internal/store"
 	"github.com/gcg/promtbook/internal/tui"
@@ -243,5 +244,119 @@ func TestListScrollsWithinViewportHeight(t *testing.T) {
 	}
 	if !strings.Contains(view, "Prompt item 20") {
 		t.Fatalf("expected Prompt item 20 in scrolled viewport, got:\n%s", view)
+	}
+}
+
+func TestSplitPaneViewerWidthAccountsForPadding(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	longBody := strings.Repeat("word ", 80)
+	p := model.NewPrompt("sp0001", "Split pane prompt", longBody, "user", now)
+
+	st, loc := setupTestStore(t, p)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+
+	// leftW = max(36, 120*42/100) = 50; rsW = 120 - 50 - 4 = 66; viewer width = rsW - 2 = 64.
+	if got := m.ViewerWidth(); got != 64 {
+		t.Fatalf("expected split-pane ViewerWidth() == 64, got %d", got)
+	}
+	lines := strings.Split(stripANSI(m.View()), "\n")
+	if len(lines) > 24 {
+		t.Fatalf("expected split-pane view height <= 24 lines, got %d", len(lines))
+	}
+}
+
+func TestNarrowModalsFitWithinTerminalWidth(t *testing.T) {
+	const narrowW = 70
+	assertFits := func(t *testing.T, name, view string) {
+		t.Helper()
+		// Skip header/footer lines; check every line in the modal body.
+		lines := strings.Split(view, "\n")
+		if len(lines) < 3 {
+			t.Fatalf("%s: unexpected short view:\n%s", name, stripANSI(view))
+		}
+		for i, line := range lines[1 : len(lines)-1] {
+			if w := lipgloss.Width(line); w > narrowW {
+				t.Fatalf("%s line %d exceeds width %d (got %d): %q", name, i, narrowW, w, stripANSI(line))
+			}
+		}
+	}
+
+	// Help and Settings modals.
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: narrowW, Height: 24})
+
+	helpM := updateModel(t, m, keyRune('?'))
+	assertFits(t, "help", helpM.View())
+
+	settingsM := updateModel(t, m, keyRune(','))
+	assertFits(t, "settings", settingsM.View())
+
+	// Onboarding modal.
+	onbLoc := store.Location{
+		StoreDir:     filepath.Join(t.TempDir(), store.DirName),
+		WorkspaceDir: "/tmp/very/long/workspace/path/for/narrow/pane",
+		GitRoot:      "/tmp/very/long/workspace",
+		Exists:       false,
+	}
+	onbM := tui.NewModel(nil, onbLoc)
+	onbM = updateModel(t, onbM, tea.WindowSizeMsg{Width: narrowW, Height: 24})
+	assertFits(t, "onboarding", onbM.View())
+}
+
+func TestViewerDisplaysLocalTimestamps(t *testing.T) {
+	dueUTC := time.Date(2026, 12, 1, 5, 30, 0, 0, time.UTC)
+	histUTC := time.Date(2026, 11, 30, 8, 15, 0, 0, time.UTC)
+	p := model.NewPrompt("tz0001", "Timezone prompt", "body", "user", histUTC)
+	p.Due = &dueUTC
+
+	st, loc := setupTestStore(t, p)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	view := stripANSI(m.View())
+	wantDue := "due: " + dueUTC.Local().Format("2006-01-02 15:04")
+	wantHist := histUTC.Local().Format("2006-01-02 15:04")
+	if !strings.Contains(view, wantDue) {
+		t.Fatalf("expected viewer to contain local due %q, got:\n%s", wantDue, view)
+	}
+	if !strings.Contains(view, wantHist) {
+		t.Fatalf("expected viewer to contain local history timestamp %q, got:\n%s", wantHist, view)
+	}
+}
+
+func TestListShowsDueAndOverdueBadges(t *testing.T) {
+	now := time.Now()
+	past := now.Add(-2 * time.Hour).UTC()
+	tmrwLocal := time.Date(now.Year(), now.Month(), now.Day()+1, 7, 0, 0, 0, time.Local)
+	tmrwUTC := tmrwLocal.UTC()
+
+	pOverdue := model.NewPrompt("ovd001", "Overdue open task", "body", "user", now.UTC())
+	pOverdue.Due = &past
+
+	pTomorrow := model.NewPrompt("tmr001", "Tomorrow open task", "body", "user", now.UTC())
+	pTomorrow.Due = &tmrwUTC
+
+	pDonePast := model.NewPrompt("dnp001", "Done past-due task", "body", "user", now.UTC())
+	pDonePast.Status = model.StatusDone
+	pDonePast.Due = &past
+
+	st, loc := setupTestStore(t, pOverdue, pTomorrow, pDonePast)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 24})
+
+	view := stripANSI(m.View())
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(line, "Overdue open task") && !strings.Contains(line, "OVERDUE") {
+			t.Fatalf("expected OVERDUE badge on overdue open row, got: %q", line)
+		}
+		if strings.Contains(line, "Tomorrow open task") && !strings.Contains(line, "tmrw 07:00") {
+			t.Fatalf("expected 'tmrw 07:00' badge on tomorrow open row, got: %q", line)
+		}
+		if strings.Contains(line, "Done past-due task") && strings.Contains(line, "OVERDUE") {
+			t.Fatalf("expected NO OVERDUE badge on done row, got: %q", line)
+		}
 	}
 }

@@ -72,6 +72,8 @@ func NewRootCmd(opts RootOptions) *cobra.Command {
 		a.newDeleteCmd(),
 		a.newLogCmd(),
 		a.newInitCmd(),
+		a.newSkillCmd(),
+		a.newAliasCmd(),
 	)
 	return cmd
 }

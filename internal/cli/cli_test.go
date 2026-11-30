@@ -307,3 +307,49 @@ func TestInitPreservesExistingGitTrackingMode(t *testing.T) {
 		t.Fatalf("expected init --git-ignore to enable gitignore")
 	}
 }
+
+func TestSkillPrintInstallAndAliasCommands(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("SHELL", "/bin/zsh")
+	t.Setenv("PATH", t.TempDir())
+
+	// skill print
+	printOut, stderr, err := execCLI(t, RootOptions{Version: "test"}, "skill", "print")
+	if err != nil {
+		t.Fatalf("skill print failed: %v (stderr: %s)", err, stderr)
+	}
+	if !strings.Contains(printOut, "promptbook --agent=") {
+		t.Fatalf("expected SKILL.md content from skill print, got:\n%s", printOut)
+	}
+
+	// skill install claude
+	installOut, stderr, err := execCLI(t, RootOptions{Version: "test"}, "skill", "install", "claude")
+	if err != nil {
+		t.Fatalf("skill install claude failed: %v (stderr: %s)", err, stderr)
+	}
+	wantSkillPath := filepath.Join(home, ".claude", "skills", "promptbook", "SKILL.md")
+	if !strings.Contains(installOut, wantSkillPath) {
+		t.Fatalf("expected output to contain %q, got:\n%s", wantSkillPath, installOut)
+	}
+	if _, err := os.Stat(wantSkillPath); err != nil {
+		t.Fatalf("expected installed skill file at %s: %v", wantSkillPath, err)
+	}
+
+	// alias (default pb, auto-detected zsh)
+	aliasOut, stderr, err := execCLI(t, RootOptions{Version: "test"}, "alias")
+	if err != nil {
+		t.Fatalf("alias failed: %v (stderr: %s)", err, stderr)
+	}
+	wantRC := filepath.Join(home, ".zshrc")
+	if !strings.Contains(aliasOut, wantRC) {
+		t.Fatalf("expected alias output to mention %q, got:\n%s", wantRC, aliasOut)
+	}
+	rcData, err := os.ReadFile(wantRC)
+	if err != nil {
+		t.Fatalf("read %s: %v", wantRC, err)
+	}
+	if !strings.Contains(string(rcData), "alias pb='promptbook' # promptbook-alias") {
+		t.Fatalf("expected alias line in %s, got:\n%s", wantRC, string(rcData))
+	}
+}

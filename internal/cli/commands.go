@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gcg/promtbook/internal/alias"
 	"github.com/gcg/promtbook/internal/model"
+	"github.com/gcg/promtbook/internal/skill"
 	"github.com/gcg/promtbook/internal/store"
 	"github.com/spf13/cobra"
 )
@@ -252,6 +254,88 @@ func (a *app) newInitCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&gitTrack, "git-track", false, "track .promptbook/ in git")
 	cmd.Flags().BoolVar(&gitIgnore, "git-ignore", false, "ignore .promptbook/ in git (default)")
+	return cmd
+}
+
+func (a *app) newSkillCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "skill",
+		Short: "Print or install the embedded promptbook agent skill",
+	}
+
+	printCmd := &cobra.Command{
+		Use:   "print",
+		Short: "Print the embedded SKILL.md to stdout",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if a.jsonFlag {
+				return writeJSON(a.opts.Stdout, map[string]string{"content": skill.Content()})
+			}
+			_, err := io.WriteString(a.opts.Stdout, skill.Content())
+			return err
+		},
+	}
+
+	var targetFlag string
+	installCmd := &cobra.Command{
+		Use:   "install [target]",
+		Short: "Install SKILL.md for an agent (" + strings.Join(skill.Targets(), ", ") + ")",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			target := strings.TrimSpace(targetFlag)
+			if len(args) == 1 {
+				target = strings.TrimSpace(args[0])
+			}
+			if target == "" {
+				return fmt.Errorf("target is required (supported: %s)", strings.Join(skill.Targets(), ", "))
+			}
+			dest, err := skill.Install(target, "")
+			if err != nil {
+				return err
+			}
+			if a.jsonFlag {
+				return writeJSON(a.opts.Stdout, map[string]string{"target": target, "path": dest})
+			}
+			_, err = fmt.Fprintf(a.opts.Stdout, "Installed promptbook skill for %s at %s\n", target, dest)
+			return err
+		},
+	}
+	installCmd.Flags().StringVar(&targetFlag, "target", "", "agent target ("+strings.Join(skill.Targets(), "|")+")")
+
+	cmd.AddCommand(printCmd, installCmd)
+	return cmd
+}
+
+func (a *app) newAliasCmd() *cobra.Command {
+	var aliasName, shellName string
+	var force bool
+	cmd := &cobra.Command{
+		Use:   "alias",
+		Short: "Install a shell alias for promptbook",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			res, err := alias.Install(alias.Options{
+				Name:  aliasName,
+				Shell: shellName,
+				Force: force,
+			})
+			if err != nil {
+				return err
+			}
+			if a.jsonFlag {
+				return writeJSON(a.opts.Stdout, res)
+			}
+			if res.AlreadyPresent {
+				_, err = fmt.Fprintf(a.opts.Stdout, "Alias already present in %s: %s\n", res.RCFile, res.Line)
+				return err
+			}
+			_, err = fmt.Fprintf(a.opts.Stdout, "Added alias to %s: %s\nRun 'source %s' or open a new shell to activate.\n", res.RCFile, res.Line, res.RCFile)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&aliasName, "alias", "pb", "shell alias name")
+	cmd.Flags().StringVar(&shellName, "shell", "", "target shell (zsh|bash|fish; auto-detected from $SHELL)")
+	cmd.Flags().BoolVar(&force, "force", false, "override existing command on PATH or alias in RC file")
 	return cmd
 }
 

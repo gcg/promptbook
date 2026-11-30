@@ -29,6 +29,9 @@ const (
 	modeSearch
 	modeConfirmDelete
 	modeHelp
+	modeEditor
+	modeOnboarding
+	modeSettings
 )
 
 var (
@@ -40,6 +43,9 @@ type Model struct {
 	store                  *store.Store
 	loc                    store.Location
 	viewer                 promptViewer
+	editor                 EditorModel
+	onboarding             OnboardingModel
+	settings               SettingsModel
 	searchInput            textinput.Model
 	mode                   viewMode
 	filter                 FilterMode
@@ -47,25 +53,42 @@ type Model struct {
 	searchQuery, statusMsg string
 	all, visible           []model.Prompt
 	cursor, width, height  int
+	splitBP                int
 	focusPreview           bool
 }
 
 func Run(loc store.Location) error {
-	_, err := tea.NewProgram(NewModel(store.Open(loc.StoreDir), loc), tea.WithAltScreen()).Run()
+	var st *store.Store
+	if loc.Exists {
+		st = store.Open(loc.StoreDir)
+	}
+	_, err := tea.NewProgram(NewModel(st, loc), tea.WithAltScreen()).Run()
 	return err
 }
 
 func NewModel(st *store.Store, loc store.Location) Model {
 	ti := textinput.New()
 	ti.Placeholder, ti.CharLimit = "search prompts...", 128
-	m := Model{store: st, loc: loc, viewer: promptViewer{vp: viewport.New(60, 20), width: 60}, searchInput: ti, filter: FilterAll, sort: model.SortDefault, width: 80, height: 24}
+	m := Model{store: st, loc: loc, viewer: promptViewer{vp: viewport.New(60, 20), width: 60}, searchInput: ti, filter: FilterAll, sort: model.SortDefault, width: 80, height: 24, splitBP: splitPaneBreakpoint}
+	if !loc.Exists {
+		m.mode, m.onboarding = modeOnboarding, NewOnboardingModel(loc)
+		return m
+	}
+	if st != nil {
+		if cfg, err := st.LoadConfig(); err == nil {
+			m.splitBP, m.sort = cfg.SplitBreakpoint, cfg.DefaultSort
+		}
+	}
 	m.reload()
 	return m
 }
 
 func (m Model) Init() tea.Cmd                  { return nil }
-func (m Model) IsSplitPane() bool              { return m.width >= splitPaneBreakpoint }
+func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
 func (m Model) InViewer() bool                 { return m.mode == modeViewer }
+func (m Model) InEditor() bool                 { return m.mode == modeEditor }
+func (m Model) InOnboarding() bool             { return m.mode == modeOnboarding }
+func (m Model) InSettings() bool               { return m.mode == modeSettings }
 func (m Model) SortMode() model.SortMode       { return m.sort }
 func (m Model) FilterMode() FilterMode         { return m.filter }
 func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(nil), m.visible...) }
@@ -77,6 +100,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.IsSplitPane() && m.mode == modeViewer {
 			m.mode, m.focusPreview = modeList, true
 		}
+		if m.mode == modeEditor {
+			m.editor.SetSize(m.width, m.height)
+		}
 		m.resizeViewer()
 		m.syncViewer()
 	case tea.KeyMsg:
@@ -85,6 +111,45 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		switch m.mode {
+		case modeOnboarding:
+			if k == "q" {
+				return m, tea.Quit
+			}
+			if storeDir, ws, gitIgnore, ok := m.onboarding.Update(msg); ok {
+				st, err := store.Init(storeDir, gitIgnore)
+				if err != nil {
+					m.onboarding.errMsg = err.Error()
+					return m, nil
+				}
+				m.store, m.loc.StoreDir, m.loc.WorkspaceDir, m.loc.Exists = st, storeDir, ws, true
+				m.mode, m.statusMsg = modeList, "initialized "+storeDir
+				m.reload()
+			}
+			return m, nil
+		case modeEditor:
+			saved, done, cmd := m.editor.Update(msg)
+			if saved != nil && m.store != nil {
+				if err := m.store.Save(saved); err != nil {
+					m.editor.errMsg = "save failed: " + err.Error()
+					return m, nil
+				}
+				m.mode, m.statusMsg = modeList, "saved "+saved.ID
+				m.reload()
+				return m, nil
+			}
+			if done {
+				m.mode = modeList
+			}
+			return m, cmd
+		case modeSettings:
+			if saved, cancelled := m.settings.Update(msg); saved {
+				m.splitBP, m.sort, m.mode, m.statusMsg = m.settings.cfg.SplitBreakpoint, m.settings.cfg.DefaultSort, modeList, "settings saved"
+				m.resizeViewer()
+				m.rebuildVisible()
+			} else if cancelled {
+				m.mode = modeList
+			}
+			return m, nil
 		case modeSearch:
 			if k == "enter" || k == "esc" {
 				if k == "esc" {
@@ -176,6 +241,17 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case " ":
 		m.toggleDone()
+	case "n", "e":
+		var target *model.Prompt
+		if k == "e" {
+			if target = m.selectedPrompt(); target == nil {
+				return m, nil
+			}
+		}
+		m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
+		return m, textinput.Blink
+	case ",":
+		m.settings, m.mode = NewSettingsModel(m.store), modeSettings
 	case "d":
 		if m.selectedPrompt() != nil {
 			m.mode = modeConfirmDelete
@@ -276,8 +352,14 @@ func (m *Model) resizeViewer() {
 func (m Model) View() string {
 	bodyH, body := max(4, m.height-2), ""
 	switch m.mode {
+	case modeOnboarding:
+		body = m.onboarding.View()
+	case modeEditor:
+		body = m.editor.View()
+	case modeSettings:
+		body = m.settings.View()
 	case modeHelp:
-		body = stylePaneFocused.Render(styleAccent.Render("Keybindings") + "\n  j/k, ↑/↓ navigate/scroll • enter view/focus • esc back/clear\n  space done • d del • f filter • / search • s sort • ? help • q quit")
+		body = stylePaneFocused.Render(styleAccent.Render("Keybindings") + "\n  j/k, ↑/↓ navigate/scroll • enter view/focus • esc back/clear\n  n new • e edit • space done • d del • f filter • / search • s sort • , settings • ? help • q quit")
 	case modeViewer:
 		body = m.viewer.vp.View()
 	default:
@@ -349,16 +431,31 @@ func (m Model) renderFooter() string {
 		}
 	case modeViewer:
 		return styleFooter.Render("j/k scroll • space toggle done • esc back • ctrl+c quit")
+	case modeOnboarding:
+		return styleFooter.Render("j/k select • space toggle • enter initialize • q quit")
+	case modeEditor:
+		return styleFooter.Render("tab next field • ctrl+p preview • ctrl+s save • esc cancel")
+	case modeSettings:
+		return styleFooter.Render("j/k move • space/←/→ adjust • enter save • esc back")
 	case modeHelp:
 		return styleFooter.Render("press ? or esc to close help")
 	}
-	const hint = "j/k move • enter view • space done • d del • f filter • / search • s sort • ? help • q quit"
+	const hint = "n new • e edit • space done • d del • f filter • / search • s sort • , settings • ? help • q quit"
 	if m.statusMsg != "" {
 		return styleFooter.Render(m.statusMsg + "  |  " + hint)
 	}
 	return styleFooter.Render(hint)
 }
 
-func cycleNext[T comparable](items []T, cur T) T {
-	return items[(slices.Index(items, cur)+1)%len(items)]
+func cycleNext[T comparable](items []T, cur T) T { return cycleStep(items, cur, 1) }
+
+func cycleStep[T comparable](items []T, cur T, delta int) T {
+	return items[(slices.Index(items, cur)+delta+len(items))%len(items)]
+}
+
+func focusMark(active bool) string {
+	if active {
+		return styleAccent.Render("▸")
+	}
+	return " "
 }

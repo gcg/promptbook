@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -153,5 +154,51 @@ func TestEditorEditExistingAndCustomAgent(t *testing.T) {
 	last := saved.History[len(saved.History)-1]
 	if last.Actor != "user" || last.Action != "updated" {
 		t.Fatalf("expected updated history entry by user, got %+v", last)
+	}
+}
+
+func TestEditorPreservesDueInstantAndScrollsPreview(t *testing.T) {
+	origLocal := time.Local
+	time.Local = time.FixedZone("TEST+03", 3*3600)
+	t.Cleanup(func() { time.Local = origLocal })
+
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	origDue := time.Date(2026, 12, 15, 14, 30, 0, 0, time.UTC)
+	var bodyLines []string
+	for i := 1; i <= 30; i++ {
+		bodyLines = append(bodyLines, fmt.Sprintf("- Preview line %02d", i))
+	}
+	p := model.NewPrompt("tz0001", "UTC due task", strings.Join(bodyLines, "\n"), "user", now)
+	p.Due = &origDue
+
+	st, loc := setupTestStore(t, p)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 90, Height: 20})
+
+	// Open editor on existing prompt and toggle Ctrl+P preview.
+	m = updateModel(t, m, keyRune('e'))
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlP})
+	topView := stripANSI(m.View())
+	if !strings.Contains(topView, "Preview line 01") || strings.Contains(topView, "Preview line 30") {
+		t.Fatalf("expected viewport to show top of preview initially, got:\n%s", topView)
+	}
+
+	// Scroll down in preview viewport and verify lower content becomes visible.
+	for range 25 {
+		m = updateModel(t, m, keyRune('j'))
+	}
+	scrolledView := stripANSI(m.View())
+	if !strings.Contains(scrolledView, "Preview line 30") {
+		t.Fatalf("expected Preview line 30 after scrolling preview viewport, got:\n%s", scrolledView)
+	}
+
+	// Save without modifying due; exact UTC instant must be preserved.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	saved, err := st.Get("tz0001")
+	if err != nil {
+		t.Fatalf("st.Get: %v", err)
+	}
+	if saved.Due == nil || !saved.Due.Equal(origDue) {
+		t.Fatalf("expected due instant %v preserved, got %v", origDue, saved.Due)
 	}
 }

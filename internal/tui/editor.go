@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/gcg/promtbook/internal/model"
 )
@@ -44,7 +45,7 @@ func NewEditorModel(p *model.Prompt, width, height int) EditorModel {
 	due.Placeholder, due.CharLimit = "optional (+2h, +3d, tomorrow 09:00, YYYY-MM-DD)", 64
 	custom.Placeholder, custom.CharLimit = "custom agent name", 64
 	body.Placeholder, body.ShowLineNumbers = "Markdown body...", false
-	e := EditorModel{title: title, due: due, customAg: custom, body: body, priority: model.PriorityNormal}
+	e := EditorModel{title: title, due: due, customAg: custom, body: body, priority: model.PriorityNormal, viewer: promptViewer{vp: viewport.New(60, 10), width: 60}}
 	if p != nil {
 		cp := *p
 		e.editing, e.agent = &cp, cp.Agent
@@ -54,7 +55,7 @@ func NewEditorModel(p *model.Prompt, width, height int) EditorModel {
 			e.priority = cp.Priority
 		}
 		if cp.Due != nil {
-			e.due.SetValue(cp.Due.Format("2006-01-02 15:04"))
+			e.due.SetValue(cp.Due.Local().Format("2006-01-02 15:04"))
 		}
 	}
 	e.SetSize(width, height)
@@ -69,6 +70,9 @@ func (e *EditorModel) SetSize(w, h int) {
 	e.body.SetWidth(bodyW)
 	e.body.SetHeight(bodyH)
 	e.viewer.setSize(bodyW, bodyH)
+	if e.preview {
+		e.viewer.vp.SetContent(e.viewer.renderMarkdown(e.body.Value(), max(20, e.width-6)))
+	}
 }
 
 func (e *EditorModel) syncFocus() {
@@ -90,7 +94,10 @@ func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
 	e.errMsg = ""
 	switch {
 	case k == "ctrl+p":
-		e.preview = !e.preview
+		if e.preview = !e.preview; e.preview {
+			e.viewer.vp.SetContent(e.viewer.renderMarkdown(e.body.Value(), max(20, e.width-6)))
+			e.viewer.vp.GotoTop()
+		}
 		return nil, false, nil
 	case k == "ctrl+s":
 		p, err := e.buildPrompt()
@@ -108,7 +115,9 @@ func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
 		e.syncFocus()
 		return nil, false, nil
 	case e.preview:
-		return nil, false, nil
+		var cmd tea.Cmd
+		e.viewer.vp, cmd = e.viewer.vp.Update(msg)
+		return nil, false, cmd
 	}
 	var cmd tea.Cmd
 	switch e.field {
@@ -205,12 +214,11 @@ func (e EditorModel) View() string {
 	if e.agent != "" {
 		agentVal = "@" + e.agent
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s\n%s %s   %s %s\n%s %s\n",
+	out := fmt.Sprintf("%s %s\n%s %s   %s %s\n%s %s\n",
 		lbl(edTitle, "Title"), e.title.View(), lbl(edPriority, "Priority"), priorityBadge(e.priority),
 		lbl(edAgent, "Agent"), agentVal, lbl(edDue, "Due"), e.due.View())
 	if e.errMsg != "" {
-		b.WriteString(styleDanger.Render("  Error: "+e.errMsg) + "\n")
+		out += styleDanger.Render("  Error: "+e.errMsg) + "\n"
 	}
 	if e.agentOpen {
 		items := make([]string, len(agentPresets))
@@ -222,12 +230,12 @@ func (e EditorModel) View() string {
 		if e.customMode {
 			items = append(items, e.customAg.View())
 		}
-		b.WriteString(stylePaneFocused.Render(styleAccent.Render("Select Agent")+"\n"+strings.Join(items, "\n")) + "\n")
+		out += stylePaneFocused.Render(styleAccent.Render("Select Agent")+"\n"+strings.Join(items, "\n")) + "\n"
 	}
 	if e.preview {
-		b.WriteString(styleSection.Render("PREVIEW") + "\n" + e.viewer.renderMarkdown(e.body.Value(), max(20, e.width-6)))
+		out += styleSection.Render("PREVIEW") + "\n" + e.viewer.vp.View()
 	} else {
-		b.WriteString(lbl(edBody, "Body") + "\n" + e.body.View())
+		out += lbl(edBody, "Body") + "\n" + e.body.View()
 	}
-	return stylePaneFocused.Width(max(36, e.width-2)).Render(b.String())
+	return stylePaneFocused.Width(max(36, e.width-2)).Render(out)
 }

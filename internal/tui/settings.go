@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/gcg/promtbook/internal/store"
@@ -70,14 +69,13 @@ func (s SettingsModel) View() string {
 	if s.gitIgnore {
 		gitMode = "Local-only (.promptbook/.gitignore)"
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n%s Git tracking:      %s\n%s Split breakpoint:  %d cols\n%s Default sort:      %s\n",
+	out := fmt.Sprintf("%s\n\n%s Git tracking:      %s\n%s Split breakpoint:  %d cols\n%s Default sort:      %s\n",
 		styleAccent.Render("Settings"), focusMark(s.field == 0), gitMode, focusMark(s.field == 1), s.cfg.SplitBreakpoint, focusMark(s.field == 2), s.cfg.DefaultSort)
 	if s.showGitHint {
-		b.WriteString("\n" + styleMuted.Render("Hint: if previously tracked, run: git rm -r --cached .promptbook"))
+		out += "\n" + styleMuted.Render("Hint: if previously tracked, run: git rm -r --cached .promptbook")
 	}
 	if s.errMsg != "" {
-		b.WriteString("\n" + styleDanger.Render("Error: "+s.errMsg))
+		out += "\n" + styleDanger.Render("Error: "+s.errMsg)
 	}
-	return stylePaneFocused.Render(b.String())
+	return stylePaneFocused.Render(out)
 }

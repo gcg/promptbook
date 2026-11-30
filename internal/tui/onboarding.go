@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/gcg/promtbook/internal/store"
@@ -44,26 +43,24 @@ func (o *OnboardingModel) Update(msg tea.KeyMsg) (string, string, bool, bool) {
 }
 
 func (o OnboardingModel) View() string {
-	var b strings.Builder
-	b.WriteString(styleAccent.Render("Initialize Promptbook") + "\n\n")
-	gitIdx := 0
+	gitIdx, track := 0, "Track in git (shared)"
+	if o.gitIgnore {
+		track = "Local-only (.promptbook/.gitignore)"
+	}
+	out := styleAccent.Render("Initialize Promptbook") + "\n\n"
 	if o.hasGitChoice {
 		ws, alt := "CWD: "+o.loc.WorkspaceDir, "Git root: "+o.loc.GitRoot
 		if o.useGitRoot {
 			ws, alt = alt, ws
 		}
-		fmt.Fprintf(&b, "%s Location:  %s\n              %s\n\n", focusMark(o.field == 0), styleRowSelected.Render(ws), styleMuted.Render("(alt: "+alt+")"))
+		out += fmt.Sprintf("%s Location:  %s\n              %s\n\n", focusMark(o.field == 0), styleRowSelected.Render(ws), styleMuted.Render("(alt: "+alt+")"))
 		gitIdx = 1
 	} else {
-		fmt.Fprintf(&b, "  Location:  %s\n\n", o.loc.WorkspaceDir)
+		out += fmt.Sprintf("  Location:  %s\n\n", o.loc.WorkspaceDir)
 	}
-	track := "Track in git (shared)"
-	if o.gitIgnore {
-		track = "Local-only (.promptbook/.gitignore)"
-	}
-	fmt.Fprintf(&b, "%s Git mode:  %s\n", focusMark(o.field == gitIdx), styleRowSelected.Render(track))
+	out += fmt.Sprintf("%s Git mode:  %s\n", focusMark(o.field == gitIdx), styleRowSelected.Render(track))
 	if o.errMsg != "" {
-		b.WriteString("\n" + styleDanger.Render("Error: "+o.errMsg))
+		out += "\n" + styleDanger.Render("Error: "+o.errMsg)
 	}
-	return stylePaneFocused.Render(b.String())
+	return stylePaneFocused.Render(out)
 }

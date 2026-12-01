@@ -53,148 +53,148 @@ func strPtr(s string) *string { return &s }
 func boolPtr(b bool) *bool    { return &b }
 func uintPtr(u uint) *uint    { return &u }
 
-// markdownStyleConfig returns a terminal-native ANSI 0-15 Glamour style so
-// rendered Markdown inherits the terminal's default foreground/background on
+// defaultMarkdownStyle is a terminal-native ANSI 0-15 Glamour style built once
+// so rendered Markdown inherits the terminal's default foreground/background on
 // both dark and light themes (including inside tmux where OSC 11 queries fail).
-func markdownStyleConfig() glamouransi.StyleConfig {
-	return glamouransi.StyleConfig{
-		Document: glamouransi.StyleBlock{
-			Margin: uintPtr(0),
-		},
-		BlockQuote: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Color:  strPtr("8"),
-				Italic: boolPtr(true),
-			},
-			Indent:      uintPtr(1),
-			IndentToken: strPtr("│ "),
-		},
-		Paragraph: glamouransi.StyleBlock{},
-		List: glamouransi.StyleList{
-			LevelIndent: 2,
-		},
-		Heading: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				BlockSuffix: "\n",
-				Color:       strPtr("4"),
-				Bold:        boolPtr(true),
-			},
-		},
-		H1: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Prefix: "# ",
-			},
-		},
-		H2: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Prefix: "## ",
-			},
-		},
-		H3: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Prefix: "### ",
-			},
-		},
-		H4: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Prefix: "#### ",
-			},
-		},
-		H5: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Prefix: "##### ",
-			},
-		},
-		H6: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Prefix: "###### ",
-				Color:  strPtr("6"),
-				Bold:   boolPtr(false),
-			},
-		},
-		Strikethrough: glamouransi.StylePrimitive{
-			CrossedOut: boolPtr(true),
-		},
-		Emph: glamouransi.StylePrimitive{
+var defaultMarkdownStyle = glamouransi.StyleConfig{
+	Document: glamouransi.StyleBlock{
+		Margin: uintPtr(0),
+	},
+	BlockQuote: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Color:  strPtr("8"),
 			Italic: boolPtr(true),
 		},
-		Strong: glamouransi.StylePrimitive{
-			Bold: boolPtr(true),
+		Indent:      uintPtr(1),
+		IndentToken: strPtr("│ "),
+	},
+	Paragraph: glamouransi.StyleBlock{},
+	List: glamouransi.StyleList{
+		LevelIndent: 2,
+	},
+	Heading: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			BlockSuffix: "\n",
+			Color:       strPtr("4"),
+			Bold:        boolPtr(true),
 		},
-		HorizontalRule: glamouransi.StylePrimitive{
-			Color:  strPtr("8"),
-			Format: "\n────────\n",
+	},
+	H1: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Prefix: "# ",
 		},
-		Item: glamouransi.StylePrimitive{
-			BlockPrefix: "• ",
+	},
+	H2: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Prefix: "## ",
 		},
-		Enumeration: glamouransi.StylePrimitive{
-			BlockPrefix: ". ",
+	},
+	H3: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Prefix: "### ",
 		},
-		Task: glamouransi.StyleTask{
-			Ticked:   "[✓] ",
-			Unticked: "[ ] ",
+	},
+	H4: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Prefix: "#### ",
 		},
-		Link: glamouransi.StylePrimitive{
-			Color:     strPtr("6"),
-			Underline: boolPtr(true),
+	},
+	H5: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Prefix: "##### ",
 		},
-		LinkText: glamouransi.StylePrimitive{
-			Color: strPtr("6"),
-			Bold:  boolPtr(true),
+	},
+	H6: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Prefix: "###### ",
+			Color:  strPtr("6"),
+			Bold:   boolPtr(false),
 		},
-		Image: glamouransi.StylePrimitive{
-			Color:     strPtr("5"),
-			Underline: boolPtr(true),
+	},
+	Strikethrough: glamouransi.StylePrimitive{
+		CrossedOut: boolPtr(true),
+	},
+	Emph: glamouransi.StylePrimitive{
+		Italic: boolPtr(true),
+	},
+	Strong: glamouransi.StylePrimitive{
+		Bold: boolPtr(true),
+	},
+	HorizontalRule: glamouransi.StylePrimitive{
+		Color:  strPtr("8"),
+		Format: "\n────────\n",
+	},
+	Item: glamouransi.StylePrimitive{
+		BlockPrefix: "• ",
+	},
+	Enumeration: glamouransi.StylePrimitive{
+		BlockPrefix: ". ",
+	},
+	Task: glamouransi.StyleTask{
+		Ticked:   "[✓] ",
+		Unticked: "[ ] ",
+	},
+	Link: glamouransi.StylePrimitive{
+		Color:     strPtr("6"),
+		Underline: boolPtr(true),
+	},
+	LinkText: glamouransi.StylePrimitive{
+		Color: strPtr("6"),
+		Bold:  boolPtr(true),
+	},
+	Image: glamouransi.StylePrimitive{
+		Color:     strPtr("5"),
+		Underline: boolPtr(true),
+	},
+	ImageText: glamouransi.StylePrimitive{
+		Color:  strPtr("8"),
+		Format: "Image: {{.text}} →",
+	},
+	Code: glamouransi.StyleBlock{
+		StylePrimitive: glamouransi.StylePrimitive{
+			Prefix: "`",
+			Suffix: "`",
+			Color:  strPtr("3"),
 		},
-		ImageText: glamouransi.StylePrimitive{
-			Color:  strPtr("8"),
-			Format: "Image: {{.text}} →",
+	},
+	CodeBlock: glamouransi.StyleCodeBlock{
+		StyleBlock: glamouransi.StyleBlock{
+			Margin: uintPtr(2),
 		},
-		Code: glamouransi.StyleBlock{
-			StylePrimitive: glamouransi.StylePrimitive{
-				Prefix: "`",
-				Suffix: "`",
-				Color:  strPtr("3"),
-			},
+		// Exact hex keys from chroma's terminal16 table so syntax highlighting
+		// emits pure ANSI 0-15 SGR codes and leaves normal text uncolored.
+		Chroma: &glamouransi.Chroma{
+			Error:               glamouransi.StylePrimitive{Color: strPtr("#7f0000")},
+			Comment:             glamouransi.StylePrimitive{Color: strPtr("#555555")},
+			CommentPreproc:      glamouransi.StylePrimitive{Color: strPtr("#555555")},
+			Keyword:             glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
+			KeywordReserved:     glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
+			KeywordNamespace:    glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
+			KeywordType:         glamouransi.StylePrimitive{Color: strPtr("#007f7f")},
+			Operator:            glamouransi.StylePrimitive{Color: strPtr("#7f0000")},
+			NameBuiltin:         glamouransi.StylePrimitive{Color: strPtr("#00007f")},
+			NameTag:             glamouransi.StylePrimitive{Color: strPtr("#007f7f")},
+			NameAttribute:       glamouransi.StylePrimitive{Color: strPtr("#7f7fe0")},
+			NameClass:           glamouransi.StylePrimitive{Color: strPtr("#007f7f"), Bold: boolPtr(true)},
+			NameConstant:        glamouransi.StylePrimitive{Color: strPtr("#007f7f")},
+			NameDecorator:       glamouransi.StylePrimitive{Color: strPtr("#7f7fe0")},
+			NameFunction:        glamouransi.StylePrimitive{Color: strPtr("#00007f")},
+			LiteralNumber:       glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
+			LiteralString:       glamouransi.StylePrimitive{Color: strPtr("#007f00")},
+			LiteralStringEscape: glamouransi.StylePrimitive{Color: strPtr("#007f00")},
+			GenericDeleted:      glamouransi.StylePrimitive{Color: strPtr("#7f0000")},
+			GenericEmph:         glamouransi.StylePrimitive{Italic: boolPtr(true)},
+			GenericInserted:     glamouransi.StylePrimitive{Color: strPtr("#007f00")},
+			GenericStrong:       glamouransi.StylePrimitive{Bold: boolPtr(true)},
+			GenericSubheading:   glamouransi.StylePrimitive{Color: strPtr("#555555")},
 		},
-		CodeBlock: glamouransi.StyleCodeBlock{
-			StyleBlock: glamouransi.StyleBlock{
-				Margin: uintPtr(2),
-			},
-			// Exact hex keys from chroma's terminal16 table so syntax highlighting
-			// emits pure ANSI 0-15 SGR codes and leaves normal text uncolored.
-			Chroma: &glamouransi.Chroma{
-				Error:               glamouransi.StylePrimitive{Color: strPtr("#7f0000")},
-				Comment:             glamouransi.StylePrimitive{Color: strPtr("#555555")},
-				CommentPreproc:      glamouransi.StylePrimitive{Color: strPtr("#555555")},
-				Keyword:             glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
-				KeywordReserved:     glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
-				KeywordNamespace:    glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
-				KeywordType:         glamouransi.StylePrimitive{Color: strPtr("#007f7f")},
-				Operator:            glamouransi.StylePrimitive{Color: strPtr("#7f0000")},
-				NameBuiltin:         glamouransi.StylePrimitive{Color: strPtr("#00007f")},
-				NameTag:             glamouransi.StylePrimitive{Color: strPtr("#007f7f")},
-				NameAttribute:       glamouransi.StylePrimitive{Color: strPtr("#7f7fe0")},
-				NameClass:           glamouransi.StylePrimitive{Color: strPtr("#007f7f"), Bold: boolPtr(true)},
-				NameConstant:        glamouransi.StylePrimitive{Color: strPtr("#007f7f")},
-				NameDecorator:       glamouransi.StylePrimitive{Color: strPtr("#7f7fe0")},
-				NameFunction:        glamouransi.StylePrimitive{Color: strPtr("#00007f")},
-				LiteralNumber:       glamouransi.StylePrimitive{Color: strPtr("#7f007f")},
-				LiteralString:       glamouransi.StylePrimitive{Color: strPtr("#007f00")},
-				LiteralStringEscape: glamouransi.StylePrimitive{Color: strPtr("#007f00")},
-				GenericDeleted:      glamouransi.StylePrimitive{Color: strPtr("#7f0000")},
-				GenericEmph:         glamouransi.StylePrimitive{Italic: boolPtr(true)},
-				GenericInserted:     glamouransi.StylePrimitive{Color: strPtr("#007f00")},
-				GenericStrong:       glamouransi.StylePrimitive{Bold: boolPtr(true)},
-				GenericSubheading:   glamouransi.StylePrimitive{Color: strPtr("#555555")},
-			},
-		},
-		DefinitionDescription: glamouransi.StylePrimitive{
-			BlockPrefix: "\n🠶 ",
-		},
-	}
+	},
+	DefinitionDescription: glamouransi.StylePrimitive{
+		BlockPrefix: "\n🠶 ",
+	},
 }
+
+func markdownStyleConfig() glamouransi.StyleConfig { return defaultMarkdownStyle }
 
 func priorityDot(p model.Priority) string {
 	switch p {

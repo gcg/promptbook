@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
@@ -13,13 +14,39 @@ import (
 	"github.com/gcg/promptbook/internal/model"
 )
 
+var (
+	glamourMu    sync.Mutex
+	glamourCache = map[int]*glamour.TermRenderer{}
+)
+
+func getMarkdownRenderer(wrap int) *glamour.TermRenderer {
+	glamourMu.Lock()
+	defer glamourMu.Unlock()
+	if r, ok := glamourCache[wrap]; ok {
+		return r
+	}
+	r, err := glamour.NewTermRenderer(
+		glamour.WithStyles(defaultMarkdownStyle),
+		glamour.WithChromaFormatter("terminal16"),
+		glamour.WithWordWrap(wrap),
+	)
+	if err != nil {
+		return nil
+	}
+	if len(glamourCache) >= 8 {
+		clear(glamourCache)
+	}
+	glamourCache[wrap] = r
+	return r
+}
+
 type promptViewer struct {
-	vp                         viewport.Model
-	width, rendererWrap, lastW int
-	renderer                   *glamour.TermRenderer
-	lastID                     string
-	lastUpdated                time.Time
-	rendered                   bool
+	vp          viewport.Model
+	width       int
+	lastW       int
+	lastID      string
+	lastUpdated time.Time
+	rendered    bool
 }
 
 func (v *promptViewer) setSize(w, h int) {
@@ -131,16 +158,8 @@ func wrapPlainLines(s string, width int) []string {
 }
 
 func (v *promptViewer) renderMarkdown(md string, wrap int) string {
-	if v.renderer == nil || v.rendererWrap != wrap {
-		v.renderer, _ = glamour.NewTermRenderer(
-			glamour.WithStyles(markdownStyleConfig()),
-			glamour.WithChromaFormatter("terminal16"),
-			glamour.WithWordWrap(wrap),
-		)
-		v.rendererWrap = wrap
-	}
-	if v.renderer != nil {
-		if out, err := v.renderer.Render(md); err == nil {
+	if r := getMarkdownRenderer(wrap); r != nil {
+		if out, err := r.Render(md); err == nil {
 			return strings.TrimRight(out, "\n") + "\n"
 		}
 	}

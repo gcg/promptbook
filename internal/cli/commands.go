@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gcg/promtbook/internal/alias"
-	"github.com/gcg/promtbook/internal/model"
-	"github.com/gcg/promtbook/internal/skill"
-	"github.com/gcg/promtbook/internal/store"
+	"github.com/gcg/promptbook/internal/alias"
+	"github.com/gcg/promptbook/internal/model"
+	"github.com/gcg/promptbook/internal/skill"
+	"github.com/gcg/promptbook/internal/store"
 	"github.com/spf13/cobra"
 )
 

@@ -11,7 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/gcg/promtbook/internal/model"
+	"github.com/gcg/promptbook/internal/model"
 )
 
 // renderTitledPane renders a rounded box of exact display dimensions (width x height)

@@ -14,8 +14,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/gcg/promtbook/internal/model"
-	"github.com/gcg/promtbook/internal/store"
+	"github.com/gcg/promptbook/internal/model"
+	"github.com/gcg/promptbook/internal/store"
 )
 
 type FilterMode string

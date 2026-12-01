@@ -5,9 +5,9 @@ import (
 	"os"
 
 	"github.com/charmbracelet/x/term"
-	"github.com/gcg/promtbook/internal/cli"
-	"github.com/gcg/promtbook/internal/store"
-	"github.com/gcg/promtbook/internal/tui"
+	"github.com/gcg/promptbook/internal/cli"
+	"github.com/gcg/promptbook/internal/store"
+	"github.com/gcg/promptbook/internal/tui"
 	"github.com/spf13/cobra"
 )
 

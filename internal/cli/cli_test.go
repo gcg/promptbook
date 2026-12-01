@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gcg/promtbook/internal/model"
-	"github.com/gcg/promtbook/internal/store"
+	"github.com/gcg/promptbook/internal/model"
+	"github.com/gcg/promptbook/internal/store"
 )
 
 func execCLI(t *testing.T, opts RootOptions, args ...string) (string, string, error) {

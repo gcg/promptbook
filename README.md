@@ -43,14 +43,14 @@ Promptbook keeps prompts and todos **scoped to the repo you are in**, stored as 
 ### With `go install` (Go 1.27+)
 
 ```sh
-go install github.com/gcg/promtbook/cmd/promptbook@latest
+go install github.com/gcg/promptbook/cmd/promptbook@latest
 ```
 
 ### Build from Source
 
 ```sh
-git clone https://github.com/gcg/promtbook.git
-cd promtbook
+git clone https://github.com/gcg/promptbook.git
+cd promptbook
 make build
 # Binary is written to ./bin/promptbook
 ```

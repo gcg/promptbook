@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gcg/promtbook/internal/model"
+	"github.com/gcg/promptbook/internal/model"
 )
 
 func TestStoreCRUDAndAtomicWrite(t *testing.T) {

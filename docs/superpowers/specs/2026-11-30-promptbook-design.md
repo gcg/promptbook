@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30
 **Status:** Approved
-**Repo:** `github.com/gcg/promtbook` | **Binary:** `promptbook`
+**Repo:** `github.com/gcg/promptbook` | **Binary:** `promptbook`
 
 ---
 

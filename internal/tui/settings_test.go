@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gcg/promtbook/internal/model"
-	"github.com/gcg/promtbook/internal/store"
-	"github.com/gcg/promtbook/internal/tui"
+	"github.com/gcg/promptbook/internal/model"
+	"github.com/gcg/promptbook/internal/store"
+	"github.com/gcg/promptbook/internal/tui"
 )
 
 func TestOnboardingCreatesStoreWithGitIgnoreChoice(t *testing.T) {

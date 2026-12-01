@@ -6,13 +6,13 @@
 
 **Architecture:** Prompts live as individual YAML-frontmatter Markdown files inside `.promptbook/prompts/`, discovered by walking up from CWD (bounded by git root or `$HOME`) with git tracking toggled via `.promptbook/.gitignore`. A shared Go domain/store core powers both a Cobra CLI (with agent filtering, Markdown/JSON output, embedded `SKILL.md` installer, and shell alias helper) and a responsive Charm Bubble Tea TUI (Glamour viewer, in-app Markdown editor, onboarding, settings, and `fsnotify` live reload).
 
-**Tech Stack:** Go 1.27 (`github.com/gcg/promtbook`), Charm (`bubbletea`, `bubbles`, `lipgloss`, `glamour`), `spf13/cobra`, `gopkg.in/yaml.v3`, `github.com/fsnotify/fsnotify`.
+**Tech Stack:** Go 1.27 (`github.com/gcg/promptbook`), Charm (`bubbletea`, `bubbles`, `lipgloss`, `glamour`), `spf13/cobra`, `gopkg.in/yaml.v3`, `github.com/fsnotify/fsnotify`.
 
-**Spec:** [2026-11-30-promptbook-design.md](file:///Users/gcg/Work/src/github.com/gcg/promtbook/docs/superpowers/specs/2026-11-30-promptbook-design.md)
+**Spec:** [2026-11-30-promptbook-design.md](file:///Users/gcg/Work/src/github.com/gcg/promptbook/docs/superpowers/specs/2026-11-30-promptbook-design.md)
 
 ## Global Constraints
 
-- Module path is `github.com/gcg/promtbook`; compiled binary is `promptbook`.
+- Module path is `github.com/gcg/promptbook`; compiled binary is `promptbook`.
 - `CLAUDE.md` and `GEMINI.md` each contain `@AGENTS.md` (no symlinks).
 - **PR Size Policy:** One logical change per PR; target < 300 changed production lines, hard limit 500 (lockfiles, generated code, snapshots, migrations excluded; tests count and may push past target). Every PR builds and passes `go test ./...` on its own.
 - Never touch the user's root `.gitignore`; git-ignore toggling writes/removes `.promptbook/.gitignore` only, without invoking `git`.
@@ -74,7 +74,7 @@ README.md                      # Polished GitHub documentation
   - `CLAUDE.md` and `GEMINI.md`: single line `@AGENTS.md\n`.
   - `.gitignore`: ignore `bin/`, `/promptbook`, `.superpowers/`, `*.out`.
 - [ ] **Step 2: Initialize Go module and `Makefile`**
-  - Run `go mod init github.com/gcg/promtbook`.
+  - Run `go mod init github.com/gcg/promptbook`.
   - Create `Makefile` with `build` (`go build -o bin/promptbook ./cmd/promptbook`), `test` (`go test -race ./...`), and `vet` (`go vet ./...`).
 - [ ] **Step 3: Write failing test in `cmd/promptbook/main_test.go`**
 

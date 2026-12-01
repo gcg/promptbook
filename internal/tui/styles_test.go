@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -9,33 +10,43 @@ import (
 	"github.com/gcg/promtbook/internal/model"
 )
 
-func TestAdaptiveThemeDarkAndLight(t *testing.T) {
+func TestMarkdownUsesNativeANSIPalette(t *testing.T) {
+	cfg := markdownStyleConfig()
+	if cfg.Document.Color != nil {
+		t.Fatalf("expected Document.Color to be nil (inherit terminal default fg), got %q", *cfg.Document.Color)
+	}
+
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	body := "## Context\n\nPlain body text with `inline code` and a [link](https://example.com).\n\n1. First item\n2. Second item\n\n```go\nmu.Lock()\ndefer mu.Unlock()\n```"
+	p := model.NewPrompt("thm001", "Theme test", body, "user", now)
+
+	v := promptViewer{vp: viewport.New(60, 20), width: 60}
+	out := v.renderMarkdown(body, 60)
+
+	for _, forbidden := range []string{"\x1b[38;5;", "\x1b[48;5;", "\x1b[38;2;", "\x1b[48;2;"} {
+		if strings.Contains(out, forbidden) {
+			t.Fatalf("rendered markdown must only use terminal-native ANSI 0-15 colors, found %q in:\n%q", forbidden, out)
+		}
+	}
+	if !strings.Contains(out, "Plain body text") || !strings.Contains(out, "inline code") || !strings.Contains(out, "mu") {
+		t.Fatalf("expected rendered markdown to contain body text, inline code, and code block, got:\n%q", out)
+	}
+
+	// Output should be identical whether HasDarkBackground is true or false
+	// (tmux often fails OSC 11 queries and defaults to dark).
 	origDark := lipgloss.HasDarkBackground()
 	t.Cleanup(func() { lipgloss.SetHasDarkBackground(origDark) })
 
 	lipgloss.SetHasDarkBackground(true)
-	if got := markdownStyleName(); got != "dark" {
-		t.Fatalf("expected dark markdown style, got %q", got)
-	}
+	v.setPrompt(&p)
+	darkView := v.vp.View()
 
 	lipgloss.SetHasDarkBackground(false)
-	if got := markdownStyleName(); got != "light" {
-		t.Fatalf("expected light markdown style, got %q", got)
-	}
-
-	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
-	p := model.NewPrompt("thm001", "Theme test", "# Heading\n\nSome `inline code` text.", "user", now)
-
-	v := promptViewer{vp: viewport.New(60, 20), width: 60}
-	lipgloss.SetHasDarkBackground(true)
+	v.rendered = false
 	v.setPrompt(&p)
-	if v.rendererStyle != "dark" {
-		t.Fatalf("expected viewer rendererStyle=dark, got %q", v.rendererStyle)
-	}
+	lightView := v.vp.View()
 
-	lipgloss.SetHasDarkBackground(false)
-	v.setPrompt(&p)
-	if v.rendererStyle != "light" {
-		t.Fatalf("expected viewer rendererStyle=light after theme switch, got %q", v.rendererStyle)
+	if darkView != lightView {
+		t.Fatalf("expected identical native ANSI output regardless of HasDarkBackground")
 	}
 }

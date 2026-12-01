@@ -16,7 +16,7 @@ Promptbook lets you jot down rich Markdown prompts, follow-up tasks, and agent i
 
 ![Promptbook TUI — Light Mode](docs/screenshots/tui-light.png)
 
-> Promptbook inherits your terminal or tmux ANSI color palette automatically and adapts Glamour Markdown styling to your terminal's dark or light background.
+> Promptbook uses your terminal or tmux ANSI 0–15 palette for both chrome and Glamour Markdown, so it adapts automatically to dark and light themes—including inside tmux and over SSH.
 
 ## Why Promptbook?
 
@@ -29,7 +29,7 @@ Promptbook keeps prompts and todos **scoped to the repo you are in**, stored as 
 
 ## Highlights
 
-- **Responsive, Terminal-Native Charm TUI** — Single-pane list/viewer for narrow tmux splits (`< 110` cols) that expands to titled rounded split-panes at `>= 110` cols (configurable in `,` settings). Uses your terminal's native ANSI palette, 1-cell priority circles (`●` with footer legend), a live completion progress bar, and dark/light adaptive Glamour Markdown.
+- **Responsive, Terminal-Native Charm TUI** — Single-pane list/viewer for narrow tmux splits (`< 110` cols) that expands to titled rounded split-panes at `>= 110` cols (configurable in `,` settings). Uses your terminal's native ANSI palette for both chrome and Glamour Markdown, 1-cell priority circles (`●` with footer legend), and a live completion progress bar.
 - **Built-in Glamour Markdown Viewer & Editor** — Write prompts in-app without spawning `$EDITOR`, get live iA Writer-style inline Markdown styling as you type (headings, bold, italic, inline code, lists, blockquotes, links), toggle full Glamour preview with `Ctrl+P`, and assign agents with inline autocomplete (`claude`, `agy`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, `aider`, or any custom name).
 - **Live Auto-Reload (`fsnotify`)** — Keep the TUI open next to an agent; changes written via the CLI appear immediately while protecting any unsaved in-app edits with a non-destructive notice.
 - **CWD-Aware Markdown Store** — Automatically discovers `.promptbook/` by walking up to your Git root (or `$HOME` outside Git). No database, no daemon, atomic file writes.

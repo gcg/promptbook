@@ -28,17 +28,68 @@ func highlightMarkdownTextarea(rendered, rawValue string) string {
 		return rendered
 	}
 	lines := strings.Split(rendered, "\n")
-	inFence := false
+	type parsedLine struct {
+		prefix    string
+		plain     []rune
+		cursorIdx int
+		cursorRaw string
+	}
+	parsed := make([]parsedLine, len(lines))
 	for i, line := range lines {
 		prefix, content := splitTextareaPrompt(line)
 		plain, cursorIdx, cursorRaw := extractPlainAndCursor(content)
-		if len(plain) == 0 {
+		parsed[i] = parsedLine{prefix: prefix, plain: plain, cursorIdx: cursorIdx, cursorRaw: cursorRaw}
+	}
+	inFence := initialFenceState(rawValue, func(i int) []rune { return parsed[i].plain }, len(parsed))
+	for i, pl := range parsed {
+		if len(pl.plain) == 0 {
 			continue
 		}
-		kinds := classifyMarkdownLine(plain, &inFence)
-		lines[i] = prefix + renderStyledRunes(plain, kinds, cursorIdx, cursorRaw)
+		kinds := classifyMarkdownLine(pl.plain, &inFence)
+		lines[i] = pl.prefix + renderStyledRunes(pl.plain, kinds, pl.cursorIdx, pl.cursorRaw)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// initialFenceState determines whether the first visible line in the textarea
+// viewport starts inside a fenced code block by aligning visible lines against rawValue.
+func initialFenceState(rawValue string, visibleLine func(int) []rune, visCount int) bool {
+	if !strings.Contains(rawValue, "```") || visCount == 0 {
+		return false
+	}
+	rawLines := strings.Split(rawValue, "\n")
+	vis := make([]string, visCount)
+	for i := range visCount {
+		vis[i] = strings.TrimRight(string(visibleLine(i)), " ")
+	}
+	bestIdx, bestScore := 0, -1
+	for start := range len(rawLines) {
+		score, r := 0, start
+		for v := 0; v < len(vis) && r < len(rawLines); v++ {
+			rawTrim := strings.TrimRight(rawLines[r], " ")
+			if vis[v] == rawTrim {
+				score += 2
+				r++
+			} else if vis[v] != "" && strings.Contains(rawTrim, vis[v]) {
+				score++
+				if strings.HasSuffix(rawTrim, vis[v]) {
+					r++
+				}
+			} else {
+				break
+			}
+		}
+		if score > bestScore {
+			bestScore, bestIdx = score, start
+		}
+	}
+	inFence := false
+	for i := range bestIdx {
+		if strings.HasPrefix(strings.TrimSpace(rawLines[i]), "```") {
+			inFence = !inFence
+		}
+	}
+	return inFence
 }
 
 func splitTextareaPrompt(line string) (string, string) {

@@ -94,3 +94,39 @@ func TestClassifyMarkdownLineConstructs(t *testing.T) {
 		t.Fatalf("expected fence close (inFence=%v, kinds=%v)", inFence, f2)
 	}
 }
+
+func TestHighlightMarkdownTextareaScrolledInsideFence(t *testing.T) {
+	orig := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	t.Cleanup(func() { lipgloss.SetColorProfile(orig) })
+
+	raw := strings.Join([]string{
+		"# Intro",
+		"```go",
+		"x := 1",
+		"y := 2",
+		"```",
+		"# After",
+	}, "\n")
+	// Simulate viewport scrolled past the opening fence ("```go").
+	rendered := strings.Join([]string{
+		"┃ x := 1",
+		"┃ y := 2",
+		"┃ ```",
+		"┃ # After",
+	}, "\n")
+
+	got := highlightMarkdownTextarea(rendered, raw)
+	gotLines := strings.Split(got, "\n")
+	if len(gotLines) != 4 {
+		t.Fatalf("expected 4 lines, got %d", len(gotLines))
+	}
+	wantCode := "┃ " + styleMDCode.Render("x := 1")
+	if gotLines[0] != wantCode {
+		t.Fatalf("scrolled fenced line should be styled as mdCode:\ngot:  %q\nwant: %q", gotLines[0], wantCode)
+	}
+	wantHeading := "┃ " + styleMDSyntax.Render("# ") + styleMDHeading.Render("After")
+	if gotLines[3] != wantHeading {
+		t.Fatalf("line after closing fence should be styled as heading, not code:\ngot:  %q\nwant: %q", gotLines[3], wantHeading)
+	}
+}

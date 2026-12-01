@@ -64,6 +64,7 @@ type Model struct {
 	watchEnabled           bool
 	watchCh                <-chan PromptsChangedMsg
 	stopWatch              func() error
+	lastDirSig             string
 	clipWriter             io.Writer
 }
 
@@ -136,9 +137,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case PromptsChangedMsg:
 		if m.store != nil && m.mode != modeOnboarding {
-			m.reload()
-			if m.mode == modeEditor {
-				m.editor.checkExternalChange(m.all)
+			sig := promptsDirSig(m.store.PromptsDir())
+			if sig == "" || sig != m.lastDirSig {
+				m.reload()
+				if m.mode == modeEditor {
+					m.editor.checkExternalChange(m.all)
+				}
 			}
 		}
 		return m, waitForWatch(m.watchCh)
@@ -429,6 +433,7 @@ func (m *Model) startWatching() {
 
 func (m *Model) reload() {
 	if m.store != nil {
+		m.lastDirSig = promptsDirSig(m.store.PromptsDir())
 		var warns []error
 		if m.all, warns = m.store.List(); len(warns) > 0 {
 			m.statusMsg = fmt.Sprintf("%d prompt file warning(s)", len(warns))

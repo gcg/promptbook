@@ -268,6 +268,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			return m.updateList(msg)
 		}
+	default:
+		switch m.mode {
+		case modeSearch:
+			var cmd tea.Cmd
+			m.searchInput, cmd = m.searchInput.Update(msg)
+			return m, cmd
+		case modeEditor:
+			return m, m.editor.UpdateMsg(msg)
+		}
 	}
 	return m, nil
 }

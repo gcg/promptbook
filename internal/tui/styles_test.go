@@ -49,4 +49,11 @@ func TestMarkdownUsesNativeANSIPalette(t *testing.T) {
 	if darkView != lightView {
 		t.Fatalf("expected identical native ANSI output regardless of HasDarkBackground")
 	}
+
+	// Renderer should be cached and reused for the same wrap width.
+	r1 := getMarkdownRenderer(60)
+	r2 := getMarkdownRenderer(60)
+	if r1 == nil || r1 != r2 {
+		t.Fatalf("expected getMarkdownRenderer(60) to return cached renderer instance")
+	}
 }

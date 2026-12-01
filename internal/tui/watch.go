@@ -1,6 +1,10 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +23,9 @@ type PromptsChangedMsg struct{}
 func StartWatcher(promptsDir string, debounce time.Duration) (<-chan PromptsChangedMsg, func() error, error) {
 	if debounce <= 0 {
 		debounce = defaultWatchDebounce
+	}
+	if err := os.MkdirAll(promptsDir, 0o755); err != nil {
+		return nil, nil, err
 	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -54,6 +61,10 @@ func StartWatcher(promptsDir string, debounce time.Duration) (<-chan PromptsChan
 					return
 				}
 				if ev.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) == 0 {
+					continue
+				}
+				base := filepath.Base(ev.Name)
+				if !strings.HasSuffix(base, ".md") || strings.HasPrefix(base, ".tmp-") {
 					continue
 				}
 				if timer == nil {
@@ -100,4 +111,33 @@ func waitForWatch(ch <-chan PromptsChangedMsg) tea.Cmd {
 		}
 		return msg
 	}
+}
+
+// promptsDirSig returns a cheap metadata signature of all .md files in promptsDir
+// so PromptsChangedMsg can skip redundant reloads after a local TUI write.
+func promptsDirSig(promptsDir string) string {
+	entries, err := os.ReadDir(promptsDir)
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		b.WriteString(entry.Name())
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatInt(info.Size(), 10))
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatInt(info.ModTime().UnixNano(), 10))
+		b.WriteByte('\n')
+	}
+	if b.Len() == 0 {
+		return "empty"
+	}
+	return b.String()
 }

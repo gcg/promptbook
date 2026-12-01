@@ -64,6 +64,7 @@ type Model struct {
 	watchEnabled           bool
 	watchCh                <-chan PromptsChangedMsg
 	stopWatch              func() error
+	lastDirSig             string
 	clipWriter             io.Writer
 }
 
@@ -128,7 +129,6 @@ func (m Model) InEditor() bool                 { return m.mode == modeEditor }
 func (m Model) InOnboarding() bool             { return m.mode == modeOnboarding }
 func (m Model) InSettings() bool               { return m.mode == modeSettings }
 func (m Model) SortMode() model.SortMode       { return m.sort }
-func (m Model) FilterMode() FilterMode         { return m.filter }
 func (m Model) ViewerWidth() int               { return m.viewer.width }
 func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(nil), m.visible...) }
 
@@ -136,9 +136,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case PromptsChangedMsg:
 		if m.store != nil && m.mode != modeOnboarding {
-			m.reload()
-			if m.mode == modeEditor {
-				m.editor.checkExternalChange(m.all)
+			sig := promptsDirSig(m.store.PromptsDir())
+			if sig == "" || sig != m.lastDirSig {
+				m.reload()
+				if m.mode == modeEditor {
+					m.editor.checkExternalChange(m.all)
+				}
 			}
 		}
 		return m, waitForWatch(m.watchCh)
@@ -240,33 +243,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case modeViewer:
 			m.statusMsg = ""
-			switch k {
-			case "esc", "q":
+			if k == "esc" || k == "q" {
 				m.mode = modeList
 				m.resizeViewer()
 				m.syncViewer()
-			case " ":
-				m.toggleDone()
-			case "p":
-				m.cyclePriority()
-			case "y":
-				return m, m.copySelected()
-			case "e":
-				if target := m.selectedPrompt(); target != nil {
-					m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
-					return m, textinput.Blink
-				}
-			case "g":
-				m.viewer.vp.GotoTop()
-			case "G":
-				m.viewer.vp.GotoBottom()
-			default:
-				var cmd tea.Cmd
-				m.viewer.vp, cmd = m.viewer.vp.Update(msg)
-				return m, cmd
+				return m, nil
 			}
+			return m.updateViewerKeys(msg)
 		default:
 			return m.updateList(msg)
+		}
+	default:
+		switch m.mode {
+		case modeSearch:
+			var cmd tea.Cmd
+			m.searchInput, cmd = m.searchInput.Update(msg)
+			return m, cmd
+		case modeEditor:
+			return m, m.editor.UpdateMsg(msg)
 		}
 	}
 	return m, nil
@@ -317,30 +311,8 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.syncViewer()
 			}
 			return m, nil
-		case "g":
-			m.viewer.vp.GotoTop()
-			return m, nil
-		case "G":
-			m.viewer.vp.GotoBottom()
-			return m, nil
-		case " ":
-			m.toggleDone()
-			return m, nil
-		case "p":
-			m.cyclePriority()
-			return m, nil
-		case "y":
-			return m, m.copySelected()
-		case "e":
-			if target := m.selectedPrompt(); target != nil {
-				m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
-				return m, textinput.Blink
-			}
-			return m, nil
 		}
-		var cmd tea.Cmd
-		m.viewer.vp, cmd = m.viewer.vp.Update(msg)
-		return m, cmd
+		return m.updateViewerKeys(msg)
 	}
 	switch k {
 	case "q":
@@ -407,6 +379,34 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) updateViewerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case " ":
+		m.toggleDone()
+		return m, nil
+	case "p":
+		m.cyclePriority()
+		return m, nil
+	case "y":
+		return m, m.copySelected()
+	case "e":
+		if target := m.selectedPrompt(); target != nil {
+			m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
+			return m, textinput.Blink
+		}
+		return m, nil
+	case "g":
+		m.viewer.vp.GotoTop()
+		return m, nil
+	case "G":
+		m.viewer.vp.GotoBottom()
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.viewer.vp, cmd = m.viewer.vp.Update(msg)
+	return m, cmd
+}
+
 func (m *Model) startWatching() {
 	if m.store == nil || m.watchCh != nil {
 		return
@@ -420,6 +420,7 @@ func (m *Model) startWatching() {
 
 func (m *Model) reload() {
 	if m.store != nil {
+		m.lastDirSig = promptsDirSig(m.store.PromptsDir())
 		var warns []error
 		if m.all, warns = m.store.List(); len(warns) > 0 {
 			m.statusMsg = fmt.Sprintf("%d prompt file warning(s)", len(warns))
@@ -438,7 +439,7 @@ func (m *Model) rebuildVisible() {
 		if (m.filter == FilterAll || (m.filter == FilterOpen && p.Status == model.StatusOpen) ||
 			(m.filter == FilterAgent && strings.TrimSpace(p.Agent) != "") ||
 			(m.filter == FilterPriority && p.Priority == model.PriorityHigh)) &&
-			(q == "" || strings.Contains(strings.ToLower(p.Title+" "+p.Body+" "+p.Agent+" "+p.ID), q)) {
+			(q == "" || matchesSearch(p, q)) {
 			filtered = append(filtered, p)
 		}
 	}
@@ -642,28 +643,45 @@ func (m Model) renderList(width, height int) string {
 		}
 	}
 
-	lines, cursorLine, now := make([]string, 0, len(m.visible)+4), 0, time.Now()
+	type listEntry struct {
+		promptIdx int
+		label     string
+	}
+	entries, cursorLine := make([]listEntry, 0, len(m.visible)+4), 0
 	var lastSection model.Status
 	for i, p := range m.visible {
 		if i == 0 || p.Status != lastSection {
 			if i > 0 {
-				lines = append(lines, "")
+				entries = append(entries, listEntry{promptIdx: -1})
 			}
 			label := fmt.Sprintf("OPEN (%d)", openCount)
 			if p.Status == model.StatusDone {
 				label = fmt.Sprintf("COMPLETED (%d)", doneCount)
 			}
-			lines, lastSection = append(lines, styleSection.Render(label)), p.Status
+			entries, lastSection = append(entries, listEntry{promptIdx: -1, label: label}), p.Status
 		}
 		if i == m.cursor {
-			cursorLine = len(lines)
+			cursorLine = len(entries)
 		}
-		lines = append(lines, m.renderRow(p, i == m.cursor, width, now))
+		entries = append(entries, listEntry{promptIdx: i})
 	}
 
-	if listH > 0 && len(lines) > listH {
-		start := min(max(0, cursorLine-listH/2), len(lines)-listH)
-		lines = lines[start : start+listH]
+	if listH > 0 && len(entries) > listH {
+		start := min(max(0, cursorLine-listH/2), len(entries)-listH)
+		entries = entries[start : start+listH]
+	}
+
+	lines, now := make([]string, 0, len(entries)), time.Now()
+	for _, e := range entries {
+		if e.promptIdx < 0 {
+			if e.label == "" {
+				lines = append(lines, "")
+			} else {
+				lines = append(lines, styleSection.Render(e.label))
+			}
+			continue
+		}
+		lines = append(lines, m.renderRow(m.visible[e.promptIdx], e.promptIdx == m.cursor, width, now))
 	}
 	return strings.Join(append(headerLines, lines...), "\n")
 }
@@ -815,11 +833,20 @@ func (m Model) renderFooter() string {
 	}
 	legendW := lipgloss.Width(legend)
 	maxLeft := max(1, m.width-2-legendW-2)
-	if lipgloss.Width(left) > maxLeft {
+	leftW := lipgloss.Width(left)
+	if leftW > maxLeft {
 		left = ansi.Truncate(left, maxLeft, "…")
+		leftW = lipgloss.Width(left)
 	}
-	pad := max(2, m.width-2-lipgloss.Width(left)-legendW)
+	pad := max(2, m.width-2-leftW-legendW)
 	return " " + left + strings.Repeat(" ", pad) + legend
+}
+
+func matchesSearch(p model.Prompt, lowerQuery string) bool {
+	return strings.Contains(strings.ToLower(p.Title), lowerQuery) ||
+		strings.Contains(strings.ToLower(p.Agent), lowerQuery) ||
+		strings.Contains(strings.ToLower(p.ID), lowerQuery) ||
+		strings.Contains(strings.ToLower(p.Body), lowerQuery)
 }
 
 func cycleNext[T comparable](items []T, cur T) T { return cycleStep(items, cur, 1) }

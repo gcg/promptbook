@@ -173,3 +173,38 @@ func TestConfigLoadSaveDefaults(t *testing.T) {
 		t.Errorf("LoadConfig() = %+v, want %+v", got, want)
 	}
 }
+
+func TestStoreFindByIDFastPathAndHandRenamedFallback(t *testing.T) {
+	storeDir := filepath.Join(t.TempDir(), ".promptbook")
+	s, err := Init(storeDir, false)
+	if err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	std := model.NewPrompt("fast01", "Standard prompt", "Body", "user", now)
+	if err := s.Save(&std); err != nil {
+		t.Fatalf("Save(std) error = %v", err)
+	}
+
+	// Write a hand-renamed file whose filename does not include its ID.
+	renamed := model.NewPrompt("ren999", "Renamed prompt", "Manual file", "user", now)
+	raw, err := model.MarshalPrompt(renamed)
+	if err != nil {
+		t.Fatalf("MarshalPrompt() error = %v", err)
+	}
+	renamedPath := filepath.Join(s.PromptsDir(), "custom-notes.md")
+	if err := os.WriteFile(renamedPath, raw, 0o644); err != nil {
+		t.Fatalf("WriteFile(custom-notes.md): %v", err)
+	}
+
+	// Fast path (case-insensitive ID match on standard filename).
+	gotStd, err := s.Get("FAST01")
+	if err != nil || gotStd.Title != "Standard prompt" {
+		t.Fatalf("Get(FAST01) = (%+v, %v), want Standard prompt", gotStd, err)
+	}
+	// Fallback path (hand-renamed file).
+	gotRen, err := s.Get("ren999")
+	if err != nil || gotRen.Title != "Renamed prompt" {
+		t.Fatalf("Get(ren999) = (%+v, %v), want Renamed prompt", gotRen, err)
+	}
+}

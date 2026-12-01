@@ -38,10 +38,12 @@ func renderTitledPane(leftTitle, rightMeta, body string, width, height int, focu
 		if i < len(rawLines) {
 			line = rawLines[i]
 		}
-		if w := lipgloss.Width(line); w > innerW {
+		w := lipgloss.Width(line)
+		if w > innerW {
 			line = ansi.Truncate(line, innerW, "")
+			w = lipgloss.Width(line)
 		}
-		if pad := innerW - lipgloss.Width(line); pad > 0 {
+		if pad := innerW - w; pad > 0 {
 			line += strings.Repeat(" ", pad)
 		}
 		lines = append(lines, leftWall+line+rightWall)
@@ -59,39 +61,35 @@ func renderTopBorder(leftTitle, rightMeta string, width int, bs lipgloss.Style) 
 	left := strings.TrimSpace(leftTitle)
 	right := strings.TrimSpace(rightMeta)
 
-	// Measure with 1 space padding around each non-empty segment.
-	segWidth := func(s string) int {
-		if s == "" {
-			return 0
-		}
-		return lipgloss.Width(s) + 2 // " " + s + " "
+	leftW, rightW := 0, 0
+	if left != "" {
+		leftW = lipgloss.Width(left) + 2 // " " + left + " "
+	}
+	if right != "" {
+		rightW = lipgloss.Width(right) + 2 // " " + right + " "
 	}
 
-	if right != "" && segWidth(left)+segWidth(right)+1 > budget {
+	if right != "" && leftW+rightW+1 > budget {
 		// Try shrinking leftTitle first while preserving rightMeta.
-		maxLeft := budget - segWidth(right) - 3 // 2 spaces around left + at least 1 dash
+		maxLeft := budget - rightW - 3 // 2 spaces around left + at least 1 dash
 		if maxLeft >= 4 {
 			left = ansi.Truncate(left, maxLeft, "…")
+			leftW = lipgloss.Width(left) + 2
 		} else {
-			right = ""
+			right, rightW = "", 0
 		}
 	}
-	if left != "" && segWidth(left) > budget {
+	if left != "" && leftW > budget {
 		left = ansi.Truncate(left, max(1, budget-2), "…")
+		leftW = lipgloss.Width(left) + 2
 	}
 
 	var b strings.Builder
 	b.WriteString(bs.Render("╭─"))
-	used := 0
 	if left != "" {
 		b.WriteString(" " + left + " ")
-		used += lipgloss.Width(left) + 2
 	}
-	rightUsed := 0
-	if right != "" {
-		rightUsed = lipgloss.Width(right) + 2
-	}
-	if fill := max(0, budget-used-rightUsed); fill > 0 {
+	if fill := max(0, budget-leftW-rightW); fill > 0 {
 		b.WriteString(bs.Render(strings.Repeat("─", fill)))
 	}
 	if right != "" {

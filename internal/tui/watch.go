@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"sync"
 	"time"
 
@@ -19,6 +20,9 @@ type PromptsChangedMsg struct{}
 func StartWatcher(promptsDir string, debounce time.Duration) (<-chan PromptsChangedMsg, func() error, error) {
 	if debounce <= 0 {
 		debounce = defaultWatchDebounce
+	}
+	if err := os.MkdirAll(promptsDir, 0o755); err != nil {
+		return nil, nil, err
 	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {

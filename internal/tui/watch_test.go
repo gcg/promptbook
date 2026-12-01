@@ -161,3 +161,28 @@ func TestReloadUpdatesListInListView(t *testing.T) {
 		t.Fatalf("expected externally added prompt lst002 in visible prompts, got %+v", vis)
 	}
 }
+
+func TestStartWatcherCreatesMissingPromptsDir(t *testing.T) {
+	promptsDir := filepath.Join(t.TempDir(), ".promptbook", "prompts")
+	ch, stop, err := tui.StartWatcher(promptsDir, 30*time.Millisecond)
+	if err != nil {
+		t.Fatalf("StartWatcher on missing dir: %v", err)
+	}
+	defer func() {
+		if err := stop(); err != nil {
+			t.Errorf("stop watcher: %v", err)
+		}
+	}()
+
+	if err := os.WriteFile(filepath.Join(promptsDir, "new.md"), []byte("hello"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	select {
+	case _, ok := <-ch:
+		if !ok {
+			t.Fatalf("watcher channel closed unexpectedly")
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for PromptsChangedMsg after write to created dir")
+	}
+}

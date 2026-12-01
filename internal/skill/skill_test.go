@@ -15,7 +15,7 @@ func TestSkillInstallClaudeAndAgy(t *testing.T) {
 		wantRel  string
 	}{
 		{"claude", filepath.Join(".claude", "skills", "promptbook", "SKILL.md")},
-		{"agy", filepath.Join(".gemini", "skills", "promptbook", "SKILL.md")},
+		{"agy", filepath.Join(".gemini", "config", "skills", "promptbook", "SKILL.md")},
 		{"gemini", filepath.Join(".gemini", "skills", "promptbook", "SKILL.md")},
 		{"codex", filepath.Join(".codex", "skills", "promptbook", "SKILL.md")},
 		{"cursor", filepath.Join(".cursor", "skills", "promptbook", "SKILL.md")},

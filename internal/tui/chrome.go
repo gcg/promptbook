@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/atotto/clipboard"
 	osc52 "github.com/aymanbagabas/go-osc52/v2"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -119,15 +120,17 @@ func renderProgressBar(done, total int) string {
 }
 
 func formatPromptClipboard(p model.Prompt) string {
-	body := strings.TrimSpace(p.Body)
-	if body == "" {
-		return p.Title
+	if body := strings.TrimSpace(p.Body); body != "" {
+		return body
 	}
-	return "# " + p.Title + "\n\n" + body
+	return p.Title
 }
 
 func defaultCopyClipboard(w io.Writer, text string) tea.Cmd {
 	return func() tea.Msg {
+		if w == os.Stdout {
+			_ = clipboard.WriteAll(text)
+		}
 		seq := osc52.New(text)
 		if os.Getenv("TMUX") != "" {
 			seq = seq.Tmux()

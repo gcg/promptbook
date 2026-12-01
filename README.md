@@ -189,9 +189,10 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 
 | Key | Action |
 | --- | --- |
-| `j` / `k`, `↓` / `↑` | Navigate list or scroll Markdown viewer |
+| `j` / `k`, `↓` / `↑`, Mouse wheel | Navigate list or scroll Markdown viewer & activity log |
+| `g` / `G` | Jump to top / bottom of viewer |
 | `Tab` | Switch active pane between list and preview (split-pane) |
-| `Enter` | Open viewer (narrow) or focus preview pane (split-pane) |
+| `Enter` | Open full-screen scrollable viewer |
 | `Esc` | Back to list / unfocus preview / clear active search |
 | `n` / `e` | Create new prompt / edit selected prompt |
 | `Space` | Toggle selected prompt between `open` and `done` |

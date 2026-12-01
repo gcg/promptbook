@@ -5,8 +5,7 @@ on:
     types: [closed]
     branches: [main]
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: release-main
@@ -14,16 +13,20 @@ concurrency:
 
 jobs:
   release:
+    name: Release
     if: >-
       github.event.pull_request.merged == true &&
       !contains(github.event.pull_request.labels.*.name, 'skipci')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # needed to create tags and publish GitHub Releases
     steps:
       - name: Checkout merge commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Calculate next version
         id: version
@@ -58,7 +61,7 @@ jobs:
           echo "tag=${next}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 

@@ -452,7 +452,7 @@ func (m *Model) rebuildVisible() {
 		if (m.filter == FilterAll || (m.filter == FilterOpen && p.Status == model.StatusOpen) ||
 			(m.filter == FilterAgent && strings.TrimSpace(p.Agent) != "") ||
 			(m.filter == FilterPriority && p.Priority == model.PriorityHigh)) &&
-			(q == "" || strings.Contains(strings.ToLower(p.Title+" "+p.Body+" "+p.Agent+" "+p.ID), q)) {
+			(q == "" || matchesSearch(p, q)) {
 			filtered = append(filtered, p)
 		}
 	}
@@ -656,28 +656,45 @@ func (m Model) renderList(width, height int) string {
 		}
 	}
 
-	lines, cursorLine, now := make([]string, 0, len(m.visible)+4), 0, time.Now()
+	type listEntry struct {
+		promptIdx int
+		label     string
+	}
+	entries, cursorLine := make([]listEntry, 0, len(m.visible)+4), 0
 	var lastSection model.Status
 	for i, p := range m.visible {
 		if i == 0 || p.Status != lastSection {
 			if i > 0 {
-				lines = append(lines, "")
+				entries = append(entries, listEntry{promptIdx: -1})
 			}
 			label := fmt.Sprintf("OPEN (%d)", openCount)
 			if p.Status == model.StatusDone {
 				label = fmt.Sprintf("COMPLETED (%d)", doneCount)
 			}
-			lines, lastSection = append(lines, styleSection.Render(label)), p.Status
+			entries, lastSection = append(entries, listEntry{promptIdx: -1, label: label}), p.Status
 		}
 		if i == m.cursor {
-			cursorLine = len(lines)
+			cursorLine = len(entries)
 		}
-		lines = append(lines, m.renderRow(p, i == m.cursor, width, now))
+		entries = append(entries, listEntry{promptIdx: i})
 	}
 
-	if listH > 0 && len(lines) > listH {
-		start := min(max(0, cursorLine-listH/2), len(lines)-listH)
-		lines = lines[start : start+listH]
+	if listH > 0 && len(entries) > listH {
+		start := min(max(0, cursorLine-listH/2), len(entries)-listH)
+		entries = entries[start : start+listH]
+	}
+
+	lines, now := make([]string, 0, len(entries)), time.Now()
+	for _, e := range entries {
+		if e.promptIdx < 0 {
+			if e.label == "" {
+				lines = append(lines, "")
+			} else {
+				lines = append(lines, styleSection.Render(e.label))
+			}
+			continue
+		}
+		lines = append(lines, m.renderRow(m.visible[e.promptIdx], e.promptIdx == m.cursor, width, now))
 	}
 	return strings.Join(append(headerLines, lines...), "\n")
 }
@@ -829,11 +846,20 @@ func (m Model) renderFooter() string {
 	}
 	legendW := lipgloss.Width(legend)
 	maxLeft := max(1, m.width-2-legendW-2)
-	if lipgloss.Width(left) > maxLeft {
+	leftW := lipgloss.Width(left)
+	if leftW > maxLeft {
 		left = ansi.Truncate(left, maxLeft, "…")
+		leftW = lipgloss.Width(left)
 	}
-	pad := max(2, m.width-2-lipgloss.Width(left)-legendW)
+	pad := max(2, m.width-2-leftW-legendW)
 	return " " + left + strings.Repeat(" ", pad) + legend
+}
+
+func matchesSearch(p model.Prompt, lowerQuery string) bool {
+	return strings.Contains(strings.ToLower(p.Title), lowerQuery) ||
+		strings.Contains(strings.ToLower(p.Agent), lowerQuery) ||
+		strings.Contains(strings.ToLower(p.ID), lowerQuery) ||
+		strings.Contains(strings.ToLower(p.Body), lowerQuery)
 }
 
 func cycleNext[T comparable](items []T, cur T) T { return cycleStep(items, cur, 1) }

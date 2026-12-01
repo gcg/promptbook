@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    if: >-
+      github.event.pull_request.merged == true &&
+      !contains(github.event.pull_request.labels.*.name, 'skipci')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # needed to create tags and publish GitHub Releases
+    steps:
+      - name: Checkout merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Calculate next version
+        id: version
+        env:
+          IS_MAJOR: ${{ contains(github.event.pull_request.labels.*.name, 'major') }}
+          IS_MINOR: ${{ contains(github.event.pull_request.labels.*.name, 'minor') }}
+        run: |
+          set -euo pipefail
+          latest=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          if [ -z "$latest" ]; then
+            major=0
+            minor=0
+            patch=0
+          else
+            version="${latest#v}"
+            IFS='.' read -r major minor patch <<< "$version"
+          fi
+
+          if [ "$IS_MAJOR" = "true" ]; then
+            major=$((major + 1))
+            minor=0
+            patch=0
+          elif [ "$IS_MINOR" = "true" ]; then
+            minor=$((minor + 1))
+            patch=0
+          else
+            patch=$((patch + 1))
+          fi
+
+          next="v${major}.${minor}.${patch}"
+          echo "Previous tag: ${latest:-none} -> Next tag: ${next}"
+          echo "tag=${next}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build release artifacts
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          targets=(
+            "darwin/arm64"
+            "darwin/amd64"
+            "linux/amd64"
+            "linux/arm64"
+            "windows/amd64"
+            "windows/arm64"
+          )
+
+          for target in "${targets[@]}"; do
+            goos="${target%/*}"
+            goarch="${target#*/}"
+            bin="promptbook"
+            if [ "$goos" = "windows" ]; then
+              bin="promptbook.exe"
+            fi
+
+            stage="$(mktemp -d)"
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+              go build -trimpath -ldflags "-s -w -X main.version=${TAG}" \
+              -o "${stage}/${bin}" ./cmd/promptbook
+
+            archive="promptbook_${TAG}_${goos}_${goarch}"
+            if [ "$goos" = "windows" ]; then
+              (cd "$stage" && zip -q "${GITHUB_WORKSPACE}/dist/${archive}.zip" "$bin")
+            else
+              tar -czf "dist/${archive}.tar.gz" -C "$stage" "$bin"
+            fi
+            rm -rf "$stage"
+          done
+
+          (cd dist && sha256sum *.tar.gz *.zip > checksums.txt)
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" dist/*.tar.gz dist/*.zip dist/checksums.txt \
+            --target "$MERGE_SHA" \
+            --title "$TAG" \
+            --generate-notes

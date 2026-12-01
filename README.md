@@ -125,7 +125,8 @@ promptbook skill print
 | Target | Installed Path |
 | --- | --- |
 | `claude` | `~/.claude/skills/promptbook/SKILL.md` |
-| `agy`, `gemini` | `~/.gemini/skills/promptbook/SKILL.md` |
+| `agy` | `~/.gemini/config/skills/promptbook/SKILL.md` |
+| `gemini` | `~/.gemini/skills/promptbook/SKILL.md` |
 | `codex` | `~/.codex/skills/promptbook/SKILL.md` |
 | `cursor` | `~/.cursor/skills/promptbook/SKILL.md` |
 | `opencode` | `~/.config/opencode/skills/promptbook/SKILL.md` |

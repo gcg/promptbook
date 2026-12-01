@@ -1,6 +1,6 @@
 ---
 name: promptbook
-description: Manage local workspace prompts and todos stored in .promptbook/ using the promptbook CLI.
+description: Manage local workspace prompts and todos stored in .promptbook/ using the promptbook CLI (often aliased as pb). Use when asked to check, read, add, or complete promptbook or pb tasks.
 ---
 
 # Promptbook

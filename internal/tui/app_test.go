@@ -1,6 +1,8 @@
 package tui_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -256,9 +258,9 @@ func TestSplitPaneViewerWidthAccountsForPadding(t *testing.T) {
 	m := tui.NewModel(st, loc)
 	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
 
-	// leftW = max(36, 120*42/100) = 50; rsW = 120 - 50 - 4 = 66; viewer width = rsW - 2 = 64.
-	if got := m.ViewerWidth(); got != 64 {
-		t.Fatalf("expected split-pane ViewerWidth() == 64, got %d", got)
+	// leftW = max(38, 120*42/100) = 50; 1-col gap; rightW = 120 - 50 - 1 = 69; viewer width = rightW - 4 = 65.
+	if got := m.ViewerWidth(); got != 65 {
+		t.Fatalf("expected split-pane ViewerWidth() == 65, got %d", got)
 	}
 	lines := strings.Split(stripANSI(m.View()), "\n")
 	if len(lines) > 24 {
@@ -358,5 +360,168 @@ func TestListShowsDueAndOverdueBadges(t *testing.T) {
 		if strings.Contains(line, "Done past-due task") && strings.Contains(line, "OVERDUE") {
 			t.Fatalf("expected NO OVERDUE badge on done row, got: %q", line)
 		}
+	}
+}
+
+func TestPaneBordersNeverBreakAndNoTriangles(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	due := now.Add(2 * time.Hour)
+	p1 := model.NewPrompt("uni001", "Fix auth race condition 🚀 日本語テスト very long title that must truncate", "## Context\n\nSome `inline code` and details.", "user", now)
+	p1.Priority = model.PriorityHigh
+	p1.Agent = "claude"
+	p1.Due = &due
+	p2 := model.NewPrompt("uni002", "Completed task with emoji ✨", "Done", "user", now.Add(-time.Hour))
+	p2.Status = model.StatusDone
+
+	st, loc := setupTestStore(t, p1, p2)
+	widths := []int{48, 72, 109, 110, 120, 160}
+	for _, w := range widths {
+		m := tui.NewModel(st, loc)
+		m = updateModel(t, m, tea.WindowSizeMsg{Width: w, Height: 22})
+		view := m.View()
+		lines := strings.Split(view, "\n")
+		if len(lines) != 22 {
+			t.Fatalf("width=%d: expected exact height 22, got %d", w, len(lines))
+		}
+		// Check every bordered pane line (lines 0..len-2) has exact width w and intact borders.
+		for i, line := range lines[:len(lines)-1] {
+			if gotW := lipgloss.Width(line); gotW != w {
+				t.Fatalf("width=%d line %d: expected display width %d, got %d: %q", w, i, w, gotW, stripANSI(line))
+			}
+			plain := stripANSI(line)
+			switch i {
+			case 0:
+				if !strings.HasPrefix(plain, "╭") || !strings.HasSuffix(plain, "╮") {
+					t.Fatalf("width=%d: top border broken: %q", w, plain)
+				}
+			case len(lines) - 2:
+				if !strings.HasPrefix(plain, "╰") || !strings.HasSuffix(plain, "╯") {
+					t.Fatalf("width=%d: bottom border broken: %q", w, plain)
+				}
+			default:
+				if !strings.HasPrefix(plain, "│") || !strings.HasSuffix(plain, "│") {
+					t.Fatalf("width=%d line %d: side border broken: %q", w, i, plain)
+				}
+			}
+		}
+		footer := lines[len(lines)-1]
+		if fw := lipgloss.Width(footer); fw > w {
+			t.Fatalf("width=%d: footer exceeds width (%d > %d): %q", w, fw, w, stripANSI(footer))
+		}
+		plainAll := stripANSI(view)
+		for _, tri := range []string{"▲", "▽", "▸", "▾", "▶", "◀"} {
+			if strings.Contains(plainAll, tri) {
+				t.Fatalf("width=%d: unexpected triangle %q in view:\n%s", w, tri, plainAll)
+			}
+		}
+	}
+}
+
+func TestMinimumTerminalSizeGuard(t *testing.T) {
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 30, Height: 8})
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "Terminal too small") {
+		t.Fatalf("expected minimum size message, got:\n%s", view)
+	}
+}
+
+func TestInlinePriorityCycleAndHistory(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	p := model.NewPrompt("pr0001", "Triage task", "body", "user", now)
+	st, loc := setupTestStore(t, p)
+
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+
+	// normal -> high
+	m = updateModel(t, m, keyRune('p'))
+	saved, err := st.Get("pr0001")
+	if err != nil {
+		t.Fatalf("st.Get: %v", err)
+	}
+	if saved.Priority != model.PriorityHigh {
+		t.Fatalf("expected priority high after first 'p', got %q", saved.Priority)
+	}
+	last := saved.History[len(saved.History)-1]
+	if last.Action != "updated" || !strings.Contains(last.Detail, "high") {
+		t.Fatalf("expected priority history entry, got %+v", last)
+	}
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "Priority: high") {
+		t.Fatalf("expected priority toast in footer, got:\n%s", view)
+	}
+
+	// high -> low -> normal
+	m = updateModel(t, m, keyRune('p'))
+	if saved, _ = st.Get("pr0001"); saved.Priority != model.PriorityLow {
+		t.Fatalf("expected priority low after second 'p', got %q", saved.Priority)
+	}
+	m = updateModel(t, m, keyRune('p'))
+	if saved, _ = st.Get("pr0001"); saved.Priority != model.PriorityNormal {
+		t.Fatalf("expected priority normal after third 'p', got %q", saved.Priority)
+	}
+}
+
+func TestCopySelectedPromptOSC52(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	p := model.NewPrompt("cp0001", "Copy me", "Prompt markdown body", "user", now)
+	st, loc := setupTestStore(t, p)
+
+	var buf bytes.Buffer
+	m := tui.NewModel(st, loc).WithClipboardWriter(&buf)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+
+	next, cmd := m.Update(keyRune('y'))
+	m = next.(tui.Model)
+	if cmd == nil {
+		t.Fatalf("expected clipboard tea.Cmd on 'y'")
+	}
+	cmd()
+
+	wantB64 := base64.StdEncoding.EncodeToString([]byte("# Copy me\n\nPrompt markdown body"))
+	if !strings.Contains(buf.String(), wantB64) {
+		t.Fatalf("expected OSC 52 payload containing %q, got %q", wantB64, buf.String())
+	}
+	if !strings.Contains(stripANSI(m.View()), "Copied to clipboard") {
+		t.Fatalf("expected clipboard toast in footer")
+	}
+}
+
+func TestTabTogglesSplitPaneFocusAndProgressLegend(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	pOpen := model.NewPrompt("op0001", "Open task", "body", "user", now)
+	pDone := model.NewPrompt("dn0001", "Done task", "body", "user", now.Add(-time.Hour))
+	pDone.Status = model.StatusDone
+	st, loc := setupTestStore(t, pOpen, pDone)
+
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+
+	if m.IsPreviewFocused() {
+		t.Fatalf("expected list focused initially")
+	}
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	if !m.IsPreviewFocused() {
+		t.Fatalf("expected preview focused after Tab")
+	}
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	if m.IsPreviewFocused() {
+		t.Fatalf("expected list focused after second Tab")
+	}
+
+	view := stripANSI(m.View())
+	for _, want := range []string{"1/2", "OPEN (1)", "COMPLETED (1)", "○", "✓", "● high", "● normal", "● low"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("expected %q in split-pane view, got:\n%s", want, view)
+		}
+	}
+
+	// Narrow width (72): compact legend.
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 72, Height: 20})
+	narrowView := stripANSI(m.View())
+	if !strings.Contains(narrowView, "● hi") || !strings.Contains(narrowView, "● mid") || !strings.Contains(narrowView, "● lo") {
+		t.Fatalf("expected compact priority legend at width 72, got:\n%s", narrowView)
 	}
 }

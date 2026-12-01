@@ -11,12 +11,12 @@ type SettingsModel struct {
 	store                  *store.Store
 	cfg                    store.Config
 	gitIgnore, showGitHint bool
-	field, width           int
+	field, width, height   int
 	errMsg                 string
 }
 
 func NewSettingsModel(st *store.Store) SettingsModel {
-	s := SettingsModel{store: st, cfg: store.DefaultConfig(), width: 80}
+	s := SettingsModel{store: st, cfg: store.DefaultConfig(), width: 80, height: 24}
 	if st != nil {
 		if loaded, err := st.LoadConfig(); err == nil {
 			s.cfg = loaded
@@ -26,7 +26,8 @@ func NewSettingsModel(st *store.Store) SettingsModel {
 	return s
 }
 
-func (s *SettingsModel) SetWidth(w int) { s.width = w }
+func (s *SettingsModel) SetWidth(w int)   { s.width = w }
+func (s *SettingsModel) SetSize(w, h int) { s.width, s.height = w, h }
 
 func (s *SettingsModel) Update(msg tea.KeyMsg) (bool, bool) {
 	switch k := msg.String(); k {
@@ -71,17 +72,20 @@ func (s SettingsModel) View() string {
 	if s.gitIgnore {
 		gitMode = "Local-only (.promptbook/.gitignore)"
 	}
-	out := fmt.Sprintf("%s\n\n%s Git tracking:      %s\n%s Split breakpoint:  %d cols\n%s Default sort:      %s\n",
-		styleAccent.Render("Settings"), focusMark(s.field == 0), gitMode, focusMark(s.field == 1), s.cfg.SplitBreakpoint, focusMark(s.field == 2), s.cfg.DefaultSort)
+	out := fmt.Sprintf("%s Git tracking:      %s\n%s Split breakpoint:  %d cols\n%s Default sort:      %s\n",
+		focusMark(s.field == 0), gitMode, focusMark(s.field == 1), s.cfg.SplitBreakpoint, focusMark(s.field == 2), s.cfg.DefaultSort)
 	if s.showGitHint {
 		out += "\n" + styleMuted.Render("Hint: if previously tracked, run: git rm -r --cached .promptbook")
 	}
 	if s.errMsg != "" {
 		out += "\n" + styleDanger.Render("Error: "+s.errMsg)
 	}
-	w := s.width
+	w, h := s.width, s.height
 	if w <= 0 {
 		w = 80
 	}
-	return stylePaneFocused.Width(max(20, w-2)).Render(out)
+	if h <= 0 {
+		h = 24
+	}
+	return renderTitledPane(styleAccent.Render("Settings"), "", out, max(20, w), max(8, h-1), true)
 }

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Promptbook — Local Markdown Prompt Notebook &amp; Todo CLI/TUI</title>
+  <meta name="description" content="A local, CWD-aware, Markdown-first prompt notebook and todo CLI/TUI for humans and AI coding agents sharing one .promptbook/ folder.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a class="brand" href="#top" aria-label="Promptbook home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 20 20" fill="none">
+            <rect x="1.5" y="2.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M5.5 7.5L8.5 10L5.5 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M10.5 12.5H14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">Promptbook</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary">
+        <a href="#install-docs">Install</a>
+        <a href="#tui">TUI</a>
+        <a href="#agent-cli">Agent CLI</a>
+        <a href="#storage">Storage</a>
+        <a href="#keybindings">Keybindings</a>
+      </nav>
+
+      <a class="github-link" href="https://github.com/gcg/promptbook" target="_blank" rel="noopener noreferrer">
+        <span>GitHub</span>
+        <img src="assets/github.svg" width="18" height="18" alt="" aria-hidden="true">
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" id="install">
+      <div class="hero-copy">
+        <h1 class="hero-headline">A local prompt notebook for humans and AI coding agents</h1>
+        <p class="hero-subtitle">CWD-aware YAML+Markdown files in .promptbook/ shared cleanly between an interactive Charm TUI and a strict --agent CLI.</p>
+      </div>
+
+      <div class="install-bar" role="region" aria-label="Quick install commands">
+        <pre class="install-code"><code><span class="prompt-sigil">$</span> go install github.com/gcg/promptbook/cmd/promptbook@latest
+<span class="prompt-sigil">$</span> promptbook skill install --target=claude</code></pre>
+        <button type="button" class="copy-btn" data-copy="go install github.com/gcg/promptbook/cmd/promptbook@latest&#10;promptbook skill install --target=claude">Copy</button>
+      </div>
+
+      <div class="tui-window" aria-label="Interactive Promptbook TUI preview">
+        <div class="tui-chrome">
+          <div class="tui-dots" aria-hidden="true">
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="dot"></span>
+          </div>
+          <div class="tui-title">promptbook — ~/work/api (.promptbook/)</div>
+          <div class="tui-spacer" aria-hidden="true"></div>
+        </div>
+
+        <div class="tui-body">
+          <div class="tui-pane tui-pane-left">
+            <div class="pane-border-labels">
+              <span class="pane-label">PROMPTS</span>
+              <span class="pane-ratio">35%</span>
+            </div>
+            <ul class="prompt-list" role="listbox" aria-label="Sample open prompts">
+              <li class="prompt-item is-active" role="option" aria-selected="true" tabindex="0" data-prompt-id="auth">
+                <span class="prompt-text">&gt; Fix auth race condition</span>
+                <span class="prompt-agent">@claude</span>
+              </li>
+              <li class="prompt-item" role="option" aria-selected="false" tabindex="0" data-prompt-id="pagination">
+                <span class="prompt-text">Add pagination</span>
+                <span class="prompt-agent">@agy</span>
+              </li>
+              <li class="prompt-item" role="option" aria-selected="false" tabindex="0" data-prompt-id="ratelimit">
+                <span class="prompt-text">Audit rate-limit headers</span>
+                <span class="prompt-agent">@human</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="tui-pane tui-pane-right">
+            <div class="pane-border-labels pane-border-labels-end">
+              <span class="pane-ratio">65%</span>
+            </div>
+            <div class="preview-header">
+              <strong class="preview-title" id="preview-title">Fix auth race condition</strong>
+              <span class="pill pill-agent" id="preview-agent">@claude</span>
+              <span class="pill pill-status" id="preview-status">open</span>
+            </div>
+            <ol class="preview-steps" id="preview-steps">
+              <li>Reproduce concurrent token refresh deadlock</li>
+              <li>Guard session map with RWMutex</li>
+              <li>Run go test -race ./auth/...</li>
+            </ol>
+            <div class="activity-block">
+              <div class="pane-head">
+                <span class="pane-label-muted">Activity Log</span>
+                <span class="pane-rule"></span>
+              </div>
+              <ul class="activity-list" id="preview-activity">
+                <li><span class="log-time">14:02</span> <span class="log-actor">@claude</span> created prompt</li>
+                <li><span class="log-time">14:05</span> <span class="log-actor">@claude</span> updated — narrowed repro to token refresh</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="tui-footer">
+          <span><kbd>j/k</kbd> move</span>
+          <span><kbd>enter</kbd> view</span>
+          <span><kbd>n</kbd> new</span>
+          <span><kbd>f</kbd> filter</span>
+          <span><kbd>?</kbd> help</span>
+        </div>
+      </div>
+
+      <div class="usecase-strip" aria-label="Core use cases">
+        <a class="usecase-card" href="#tui">
+          <span class="card-ribbon" aria-hidden="true">
+            <svg width="16" height="22" viewBox="0 0 16 22" fill="currentColor">
+              <path d="M0 0H16V22L8 16.5L0 22V0Z"/>
+            </svg>
+          </span>
+          <h2>Solo tmux TUI</h2>
+          <p>Browse, edit, and run CWD-scoped Markdown prompts side-by-side in your terminal.</p>
+          <span class="cmd-chip">promptbook</span>
+        </a>
+        <a class="usecase-card" href="#agent-cli">
+          <span class="card-ribbon" aria-hidden="true">
+            <svg width="16" height="22" viewBox="0 0 16 22" fill="currentColor">
+              <path d="M0 0H16V22L8 16.5L0 22V0Z"/>
+            </svg>
+          </span>
+          <h2>Agent CLI Isolation</h2>
+          <p>Enforce scoped reads and deterministic JSON/Markdown mutations with --agent=claude.</p>
+          <span class="cmd-chip">promptbook --agent=claude</span>
+        </a>
+        <a class="usecase-card" href="#storage">
+          <span class="card-ribbon" aria-hidden="true">
+            <svg width="16" height="22" viewBox="0 0 16 22" fill="currentColor">
+              <path d="M0 0H16V22L8 16.5L0 22V0Z"/>
+            </svg>
+          </span>
+          <h2>Local vs. Git-Tracked Storage</h2>
+          <p>Commit shared team workflows in .promptbook/ or keep personal scratch prompts gitignored.</p>
+          <span class="cmd-chip">.promptbook/prompts/</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Compact Use-Case Docs -->
+    <div class="docs-shell">
+      <!-- 1. Install, Agent Skill & Shell Alias -->
+      <section class="doc-section" id="install-docs">
+        <div class="section-head">
+          <h2>Install, Agent Skill &amp; Shell Alias</h2>
+          <p>Single Go 1.27 binary with zero database, zero background daemon, and one-command setup for coding agents and your shell.</p>
+        </div>
+
+        <div class="doc-grid-2">
+          <div class="doc-panel">
+            <h3>Install the binary</h3>
+            <p class="panel-note">Install directly with Go 1.27+ or build from source into <code>./bin/promptbook</code>.</p>
+            <div class="code-box has-copy">
+              <div class="code-bar">
+                <span class="code-lang">sh</span>
+                <button type="button" class="mini-copy" data-copy="go install github.com/gcg/promptbook/cmd/promptbook@latest">Copy</button>
+              </div>
+              <pre><code><span class="c-muted"># Go install</span>
+go install github.com/gcg/promptbook/cmd/promptbook@latest
+
+<span class="c-muted"># Or build from source</span>
+git clone https://github.com/gcg/promptbook.git
+cd promptbook &amp;&amp; make build</code></pre>
+            </div>
+
+            <h3 class="sub-heading">Optional <code>pb</code> shell alias</h3>
+            <p class="panel-note">Checks <code>$PATH</code> and your shell RC file for collisions before writing anything (<code>zsh</code>, <code>bash</code>, or <code>fish</code>).</p>
+            <div class="code-box has-copy">
+              <div class="code-bar">
+                <span class="code-lang">sh</span>
+                <button type="button" class="mini-copy" data-copy="promptbook alias">Copy</button>
+              </div>
+              <pre><code>promptbook alias                 <span class="c-muted"># adds alias pb='promptbook'</span>
+promptbook alias --alias=pbook   <span class="c-muted"># custom alias name</span>
+promptbook alias --shell=fish    <span class="c-muted"># override shell detection</span>
+promptbook alias --force         <span class="c-muted"># overwrite existing collision</span></code></pre>
+            </div>
+          </div>
+
+          <div class="doc-panel">
+            <h3>Install the bundled agent <code>SKILL.md</code></h3>
+            <p class="panel-note">Promptbook embeds a ready-to-use <code>SKILL.md</code> so coding agents know the exact CLI workflow out of the box.</p>
+
+            <div class="tab-row" role="tablist" aria-label="Agent skill targets">
+              <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-skill-target="claude">claude</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-skill-target="agy">agy</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-skill-target="gemini">gemini</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-skill-target="codex">codex</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-skill-target="cursor">cursor</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-skill-target="opencode">opencode</button>
+            </div>
+
+            <div class="code-box has-copy">
+              <div class="code-bar">
+                <span class="code-lang">sh</span>
+                <button type="button" class="mini-copy" id="skill-copy-btn" data-copy="promptbook skill install --target=claude">Copy</button>
+              </div>
+              <pre><code id="skill-cmd">promptbook skill install --target=claude</code></pre>
+            </div>
+
+            <p class="skill-path-note">Installs to <code id="skill-path">~/.claude/skills/promptbook/SKILL.md</code> — or run <code>promptbook skill print</code> to write to stdout.</p>
+
+            <div class="mini-table-wrap">
+              <table class="ref-table">
+                <thead>
+                  <tr>
+                    <th>Target</th>
+                    <th>Installed Path</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>claude</code></td><td><code>~/.claude/skills/promptbook/SKILL.md</code></td></tr>
+                  <tr><td><code>agy</code></td><td><code>~/.gemini/config/skills/promptbook/SKILL.md</code></td></tr>
+                  <tr><td><code>gemini</code></td><td><code>~/.gemini/skills/promptbook/SKILL.md</code></td></tr>
+                  <tr><td><code>codex</code></td><td><code>~/.codex/skills/promptbook/SKILL.md</code></td></tr>
+                  <tr><td><code>cursor</code></td><td><code>~/.cursor/skills/promptbook/SKILL.md</code></td></tr>
+                  <tr><td><code>opencode</code></td><td><code>~/.config/opencode/skills/promptbook/SKILL.md</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Human TUI Workflow -->
+      <section class="doc-section" id="tui">
+        <div class="section-head">
+          <h2>Human TUI Workflow</h2>
+          <p>Run <code>promptbook</code> (or <code>pb</code>) inside any project directory. Built with Charm Bubble Tea and Glamour using your terminal’s native ANSI 0–15 palette.</p>
+        </div>
+
+        <div class="screenshot-frame">
+          <div class="screenshot-toolbar">
+            <div class="theme-toggle" role="tablist" aria-label="TUI screenshot theme">
+              <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-shot="dark">Dark Mode</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-shot="light">Light Mode</button>
+            </div>
+            <span class="toolbar-caption">Adapts automatically to your terminal or tmux ANSI 0–15 theme — including over SSH.</span>
+          </div>
+          <figure class="shot-figure">
+            <img id="tui-shot-img" src="assets/tui-dark.png" alt="Promptbook Charm TUI in dark mode showing split-pane open prompts list and rendered Markdown preview with activity log" width="1376" height="768">
+          </figure>
+        </div>
+
+        <div class="feature-list">
+          <div class="feature-item">
+            <h3>Responsive tmux splits</h3>
+            <p>Collapses to a single-pane list/viewer below <code>110</code> columns for narrow vertical tmux splits beside your agent, and expands to titled rounded split-panes at <code>&gt;= 110</code> columns (configurable in <code>,</code> settings).</p>
+          </div>
+          <div class="feature-item">
+            <h3>In-app Markdown viewer &amp; editor</h3>
+            <p>Write prompts without leaving the app (never launches <code>$EDITOR</code>). Get live inline Markdown styling as you type, toggle full Glamour preview with <kbd>Ctrl+P</kbd>, and autocomplete agent names inline.</p>
+          </div>
+          <div class="feature-item">
+            <h3>Live <code>fsnotify</code> auto-reload</h3>
+            <p>Keep the TUI open next to an active coding agent. Changes written via <code>promptbook add</code> or <code>promptbook done</code> refresh immediately while protecting unsaved edits with a non-destructive notice.</p>
+          </div>
+          <div class="feature-item">
+            <h3>First-run onboarding &amp; clipboard</h3>
+            <p>Launching in a workspace without <code>.promptbook/</code> opens an onboarding screen to pick CWD vs. Git root and local-only vs. git-tracked mode. Press <kbd>y</kbd> to copy any prompt via OS clipboard + OSC 52.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Agent CLI & Strict Isolation -->
+      <section class="doc-section" id="agent-cli">
+        <div class="section-head">
+          <h2>Agent CLI &amp; Strict <code>--agent=&lt;name&gt;</code> Isolation</h2>
+          <p>Agents read only the tasks relevant to them, inspect full Markdown instructions, and mark work done with an audited note.</p>
+        </div>
+
+        <div class="doc-grid-2">
+          <div class="doc-panel">
+            <h3>End-to-end agent workflow</h3>
+            <p class="panel-note">Pass <code>--json</code> to any command for structured machine-readable output.</p>
+            <div class="code-box has-copy">
+              <div class="code-bar">
+                <span class="code-lang">sh</span>
+                <button type="button" class="mini-copy" data-copy="promptbook --agent=claude">Copy</button>
+              </div>
+              <pre><code><span class="c-muted"># Initialize (local-only by default)</span>
+promptbook init --git-track
+
+<span class="c-muted"># Add a prompt with priority, agent, and due date</span>
+promptbook add \
+  --title "Fix auth race condition" \
+  --agent claude \
+  --priority high \
+  --due "tomorrow 09:00" \
+  --body "Reproduce with go test -race ./..."
+
+<span class="c-muted"># Agent checks its queue (claude OR unassigned)</span>
+promptbook --agent=claude
+
+<span class="c-muted"># Read, complete with audit note, inspect history</span>
+promptbook show &lt;id&gt;
+promptbook done &lt;id&gt; --actor=claude \
+  --note "Added mutex around refresh"
+promptbook log &lt;id&gt;</code></pre>
+            </div>
+
+            <h3 class="sub-heading">Agent isolation contract</h3>
+            <div class="mini-table-wrap">
+              <table class="ref-table">
+                <thead>
+                  <tr>
+                    <th>Prompt <code>agent</code> field</th>
+                    <th><code>promptbook --agent=claude</code></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>claude</code> (case-insensitive)</td><td><span class="status-inc">Included</span></td></tr>
+                  <tr><td><code>null</code> / empty (unassigned)</td><td><span class="status-inc">Included</span></td></tr>
+                  <tr><td>Any other agent (e.g. <code>agy</code>, <code>codex</code>)</td><td><span class="status-exc">Strictly excluded</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="doc-panel">
+            <h3>CLI reference</h3>
+            <p class="panel-note">Global flags: <code>-C, --dir &lt;path&gt;</code>, <code>--agent &lt;name&gt;</code>, <code>--json</code>, <code>-v, --version</code>.</p>
+            <div class="mini-table-wrap">
+              <table class="ref-table">
+                <thead>
+                  <tr>
+                    <th>Command</th>
+                    <th>Behavior &amp; Key Flags</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>promptbook</code></td><td>Launch interactive TUI (or list open prompts with <code>--agent=&lt;name&gt;</code>)</td></tr>
+                  <tr><td><code>promptbook init</code></td><td>Initialize <code>.promptbook/</code> (<code>--git-ignore</code> default, <code>--git-track</code>)</td></tr>
+                  <tr><td><code>promptbook add</code></td><td>Create prompt (<code>--title</code>, <code>--body</code> or stdin, <code>--priority</code>, <code>--due</code>, <code>--agent</code>, <code>--actor</code>)</td></tr>
+                  <tr><td><code>promptbook list</code></td><td>List prompts (<code>--status=open|done|all</code>, <code>--priority</code>, <code>--due-only</code>, <code>--due-now</code>, <code>--agent</code>)</td></tr>
+                  <tr><td><code>promptbook show &lt;id&gt;</code></td><td>Display full prompt metadata and Markdown body</td></tr>
+                  <tr><td><code>promptbook done &lt;id&gt;</code></td><td>Mark prompt completed (<code>--actor</code>, <code>--note</code>)</td></tr>
+                  <tr><td><code>promptbook reopen &lt;id&gt;</code></td><td>Reopen a completed prompt (<code>--actor</code>, <code>--note</code>)</td></tr>
+                  <tr><td><code>promptbook delete &lt;id&gt;</code></td><td>Delete a prompt file</td></tr>
+                  <tr><td><code>promptbook log &lt;id&gt;</code></td><td>Show per-prompt activity history</td></tr>
+                  <tr><td><code>promptbook skill</code></td><td><code>print</code> or <code>install --target=agy|claude|codex|cursor|gemini|opencode</code></td></tr>
+                  <tr><td><code>promptbook alias</code></td><td>Install shell alias (<code>--alias</code> default <code>pb</code>, <code>--shell</code>, <code>--force</code>)</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Storage & Git Tracking -->
+      <section class="doc-section" id="storage">
+        <div class="section-head">
+          <h2>Storage, Discovery &amp; Zero-Touch Root <code>.gitignore</code></h2>
+          <p>Plain human-readable YAML-frontmatter + Markdown files written atomically via temp file + rename.</p>
+        </div>
+
+        <div class="doc-grid-2">
+          <div class="doc-panel">
+            <h3>Prompt file format</h3>
+            <p class="panel-note">Stored under <code>.promptbook/prompts/20261130-a1b2c3-fix-auth-race.md</code>.</p>
+            <div class="code-box">
+              <pre><code>---
+id: a1b2c3
+title: Fix auth race condition
+priority: high
+agent: claude
+due: 2026-12-01T09:00:00Z
+status: open
+created_at: 2026-11-30T12:00:00Z
+updated_at: 2026-11-30T12:15:00Z
+history:
+  - at: 2026-11-30T12:00:00Z
+    actor: user
+    action: created
+  - at: 2026-11-30T12:15:00Z
+    actor: claude
+    action: updated
+    detail: Narrowed repro to token refresh path
+---
+
+Reproduce with `go test -race ./...` and guard token refresh.</code></pre>
+            </div>
+          </div>
+
+          <div class="doc-panel">
+            <h3>Workspace layout</h3>
+            <div class="code-box">
+              <pre><code>.promptbook/
+├── .gitignore   <span class="c-muted"># "*" local-only; removed if tracked</span>
+├── config.yaml  <span class="c-muted"># split_breakpoint, default_sort</span>
+└── prompts/
+    └── 20261130-a1b2c3-fix-auth-race.md</code></pre>
+            </div>
+
+            <h3 class="sub-heading">Discovery precedence</h3>
+            <ol class="ordered-specs">
+              <li><strong><code>PROMPTBOOK_DIR</code></strong> — points directly to a <code>.promptbook</code> store directory.</li>
+              <li><strong><code>-C, --dir &lt;path&gt;</code></strong> — starts discovery from <code>&lt;path&gt;</code> instead of CWD.</li>
+              <li><strong>CWD walk-up</strong> — walks upward looking for <code>.promptbook/</code>, stopping at the Git root (or <code>$HOME</code> outside Git).</li>
+            </ol>
+
+            <h3 class="sub-heading">Git tracking without touching root <code>.gitignore</code></h3>
+            <p class="panel-note">Promptbook never edits your repository’s root <code>.gitignore</code> or invokes <code>git</code>. Local-only mode writes <code>*</code> inside <code>.promptbook/.gitignore</code>; passing <code>--git-track</code> or toggling in TUI settings (<kbd>,</kbd>) removes that inner file so prompts can be committed.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. TUI Keybindings -->
+      <section class="doc-section" id="keybindings">
+        <div class="section-head">
+          <h2>TUI Keybindings</h2>
+          <p>Vim-friendly navigation across the list, Glamour viewer, in-app Markdown editor, and settings.</p>
+        </div>
+
+        <div class="doc-grid-3">
+          <div class="doc-panel">
+            <h3>List &amp; Viewer</h3>
+            <table class="ref-table">
+              <tbody>
+                <tr><td><kbd>j</kbd> / <kbd>k</kbd>, <kbd>↓</kbd> / <kbd>↑</kbd></td><td>Navigate list or scroll viewer &amp; log</td></tr>
+                <tr><td><kbd>g</kbd> / <kbd>G</kbd></td><td>Jump to top / bottom of viewer</td></tr>
+                <tr><td><kbd>Tab</kbd></td><td>Switch active pane (split-pane)</td></tr>
+                <tr><td><kbd>Enter</kbd></td><td>Open full-screen scrollable viewer</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>Back / unfocus preview / clear search</td></tr>
+                <tr><td><kbd>n</kbd> / <kbd>e</kbd></td><td>Create new / edit selected prompt</td></tr>
+                <tr><td><kbd>Space</kbd></td><td>Toggle <code>open</code> and <code>done</code></td></tr>
+                <tr><td><kbd>p</kbd></td><td>Cycle priority inline</td></tr>
+                <tr><td><kbd>y</kbd></td><td>Copy body (OS clipboard + OSC 52)</td></tr>
+                <tr><td><kbd>d</kbd></td><td>Delete prompt (<code>y</code>/<code>n</code> confirm)</td></tr>
+                <tr><td><kbd>f</kbd> / <kbd>s</kbd> / <kbd>/</kbd></td><td>Filter / sort / live search</td></tr>
+                <tr><td><kbd>,</kbd> / <kbd>?</kbd> / <kbd>q</kbd></td><td>Settings / help / quit</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="doc-panel">
+            <h3>In-App Editor (<kbd>n</kbd> / <kbd>e</kbd>)</h3>
+            <table class="ref-table">
+              <tbody>
+                <tr><td><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd></td><td>Move across Title, Priority, Agent, Due, Body</td></tr>
+                <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>h</kbd> <kbd>l</kbd> / <kbd>Space</kbd></td><td>Cycle priority (<code>low</code> / <code>normal</code> / <code>high</code>)</td></tr>
+                <tr><td><kbd>↓</kbd> / <kbd>↑</kbd> / <kbd>→</kbd></td><td>Cycle or accept agent autocomplete presets</td></tr>
+                <tr><td><kbd>Ctrl+P</kbd></td><td>Toggle live Glamour Markdown preview</td></tr>
+                <tr><td><kbd>Ctrl+S</kbd></td><td>Save prompt</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>Cancel and return to list</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="doc-panel">
+            <h3>Settings (<kbd>,</kbd>) &amp; Onboarding</h3>
+            <table class="ref-table">
+              <tbody>
+                <tr><td><kbd>j</kbd> / <kbd>k</kbd>, <kbd>Tab</kbd></td><td>Move between options</td></tr>
+                <tr><td><kbd>Space</kbd>, <kbd>←</kbd> / <kbd>→</kbd></td><td>Toggle git mode, location, breakpoint, or sort</td></tr>
+                <tr><td><kbd>Enter</kbd> / <kbd>Ctrl+S</kbd></td><td>Save settings / initialize workspace</td></tr>
+                <tr><td><kbd>Esc</kbd> / <kbd>q</kbd></td><td>Back (settings) / quit (onboarding)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span><strong>Promptbook</strong> · Go 1.27 &amp; Charm Bubble Tea · Local Markdown + YAML store</span>
+      <div class="footer-links">
+        <a href="https://github.com/gcg/promptbook" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="#top">Back to top</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

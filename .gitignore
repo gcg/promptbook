@@ -2,3 +2,6 @@ bin/
 /promptbook
 .superpowers/
 *.out
+.github/hooks/impeccable.json
+.impeccable/build/
+.impeccable/config.local.json

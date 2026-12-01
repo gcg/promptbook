@@ -186,3 +186,25 @@ func TestStartWatcherCreatesMissingPromptsDir(t *testing.T) {
 		t.Fatalf("timed out waiting for PromptsChangedMsg after write to created dir")
 	}
 }
+
+func TestWatcherIgnoresTempFiles(t *testing.T) {
+	st, _ := setupTestStore(t)
+	ch, stop, err := tui.StartWatcher(st.PromptsDir(), 30*time.Millisecond)
+	if err != nil {
+		t.Fatalf("StartWatcher: %v", err)
+	}
+	defer func() { _ = stop() }()
+
+	tmpPath := filepath.Join(st.PromptsDir(), ".tmp-12345")
+	if err := os.WriteFile(tmpPath, []byte("temp"), 0o644); err != nil {
+		t.Fatalf("WriteFile(.tmp-12345): %v", err)
+	}
+	select {
+	case _, ok := <-ch:
+		if ok {
+			t.Fatalf("expected watcher to ignore .tmp-* files, but got PromptsChangedMsg")
+		}
+	case <-time.After(120 * time.Millisecond):
+		// expected: no event emitted
+	}
+}

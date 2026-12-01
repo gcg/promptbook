@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gcg/promptbook/internal/model"
 )
 
@@ -92,13 +93,41 @@ func (v *promptViewer) renderPrompt(p model.Prompt) string {
 		b.WriteString(styleMuted.Render("  (no activity)") + "\n")
 	}
 	for _, h := range p.History {
-		line := fmt.Sprintf("  %s  %-8s  %s", h.At.Local().Format("2006-01-02 15:04"), h.Actor, h.Action)
-		if h.Detail != "" {
-			line += " — " + h.Detail
+		prefix := fmt.Sprintf("  %s  %-8s  %s", h.At.Local().Format("2006-01-02 15:04"), h.Actor, h.Action)
+		if h.Detail == "" {
+			for _, l := range wrapPlainLines(prefix, max(12, v.width)) {
+				b.WriteString(styleMuted.Render(l) + "\n")
+			}
+			continue
 		}
-		b.WriteString(styleMuted.Render(line) + "\n")
+		single := prefix + " — " + h.Detail
+		if !strings.Contains(h.Detail, "\n") && lipgloss.Width(single) <= v.width {
+			b.WriteString(styleMuted.Render(single) + "\n")
+			continue
+		}
+		b.WriteString(styleMuted.Render(prefix) + "\n")
+		for _, l := range wrapPlainLines(h.Detail, max(12, v.width-4)) {
+			b.WriteString(styleMuted.Render("    "+l) + "\n")
+		}
 	}
 	return b.String()
+}
+
+func wrapPlainLines(s string, width int) []string {
+	if width <= 0 {
+		return []string{s}
+	}
+	wrapped := ansi.Wordwrap(s, width, "")
+	raw := strings.Split(wrapped, "\n")
+	out := make([]string, 0, len(raw))
+	for _, line := range raw {
+		if lipgloss.Width(line) <= width {
+			out = append(out, line)
+			continue
+		}
+		out = append(out, strings.Split(ansi.Hardwrap(line, width, true), "\n")...)
+	}
+	return out
 }
 
 func (v *promptViewer) renderMarkdown(md string, wrap int) string {

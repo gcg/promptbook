@@ -26,7 +26,9 @@ const (
 	FilterOpen     FilterMode = "open"
 	FilterAgent    FilterMode = "agent"
 	FilterPriority FilterMode = "priority"
+)
 
+const (
 	modeList viewMode = iota
 	modeViewer
 	modeSearch
@@ -83,7 +85,7 @@ func Run(loc store.Location) error {
 		}
 	}()
 	var err error
-	finalModel, err = tea.NewProgram(m, tea.WithAltScreen()).Run()
+	finalModel, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 	return err
 }
 
@@ -142,9 +144,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, waitForWatch(m.watchCh)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		if m.IsSplitPane() && m.mode == modeViewer {
-			m.mode, m.focusPreview = modeList, true
-		}
 		if m.mode == modeEditor {
 			m.editor.SetSize(m.width, m.height)
 		}
@@ -152,6 +151,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.settings.SetSize(m.width, m.height)
 		m.resizeViewer()
 		m.syncViewer()
+	case tea.MouseMsg:
+		return m.updateMouse(msg)
 	case tea.KeyMsg:
 		k := msg.String()
 		if k == "ctrl+c" {
@@ -185,11 +186,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				m.mode, m.statusMsg = modeList, "✓ Saved "+saved.ID
+				m.resizeViewer()
 				m.reload()
 				return m, nil
 			}
 			if done {
 				m.mode = modeList
+				m.resizeViewer()
+				m.syncViewer()
 			}
 			return m, cmd
 		case modeSettings:
@@ -239,12 +243,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch k {
 			case "esc", "q":
 				m.mode = modeList
+				m.resizeViewer()
+				m.syncViewer()
 			case " ":
 				m.toggleDone()
 			case "p":
 				m.cyclePriority()
 			case "y":
 				return m, m.copySelected()
+			case "e":
+				if target := m.selectedPrompt(); target != nil {
+					m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
+					return m, textinput.Blink
+				}
+			case "g":
+				m.viewer.vp.GotoTop()
+			case "G":
+				m.viewer.vp.GotoBottom()
 			default:
 				var cmd tea.Cmd
 				m.viewer.vp, cmd = m.viewer.vp.Update(msg)
@@ -253,6 +268,34 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			return m.updateList(msg)
 		}
+	}
+	return m, nil
+}
+
+func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if msg.Button != tea.MouseButtonWheelUp && msg.Button != tea.MouseButtonWheelDown {
+		return m, nil
+	}
+	switch m.mode {
+	case modeViewer:
+		var cmd tea.Cmd
+		m.viewer.vp, cmd = m.viewer.vp.Update(msg)
+		return m, cmd
+	case modeList:
+		if m.IsSplitPane() {
+			leftW, _ := m.splitWidths()
+			if msg.X > leftW {
+				var cmd tea.Cmd
+				m.viewer.vp, cmd = m.viewer.vp.Update(msg)
+				return m, cmd
+			}
+		}
+		if msg.Button == tea.MouseButtonWheelDown {
+			m.cursor = min(m.cursor+1, max(0, len(m.visible)-1))
+		} else {
+			m.cursor = max(0, m.cursor-1)
+		}
+		m.syncViewer()
 	}
 	return m, nil
 }
@@ -266,6 +309,19 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "esc", "tab":
 			m.focusPreview = false
+			return m, nil
+		case "enter":
+			if m.selectedPrompt() != nil {
+				m.mode = modeViewer
+				m.resizeViewer()
+				m.syncViewer()
+			}
+			return m, nil
+		case "g":
+			m.viewer.vp.GotoTop()
+			return m, nil
+		case "G":
+			m.viewer.vp.GotoBottom()
 			return m, nil
 		case " ":
 			m.toggleDone()
@@ -301,9 +357,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.syncViewer()
 	case "enter":
-		if m.selectedPrompt() != nil && m.IsSplitPane() {
-			m.focusPreview = true
-		} else if m.selectedPrompt() != nil {
+		if m.selectedPrompt() != nil {
 			m.mode = modeViewer
 			m.resizeViewer()
 			m.syncViewer()
@@ -473,7 +527,7 @@ func (m Model) splitWidths() (int, int) {
 
 func (m *Model) resizeViewer() {
 	paneH := max(4, m.height-1)
-	if m.IsSplitPane() {
+	if m.IsSplitPane() && m.mode != modeViewer {
 		_, rightW := m.splitWidths()
 		m.viewer.setSize(max(16, rightW-4), max(4, paneH-2))
 		return
@@ -523,9 +577,10 @@ func (m Model) View() string {
 	case modeHelp:
 		helpBody := strings.Join([]string{
 			styleSection.Render("NAVIGATION"),
-			"  j/k, ↑/↓   move selection or scroll preview",
+			"  j/k, ↑/↓   move selection or scroll viewer (mouse wheel supported)",
+			"  g / G      jump to top / bottom of viewer",
 			"  tab        switch active pane (split-pane)",
-			"  enter      open viewer or focus preview",
+			"  enter      open full-screen scrollable viewer",
 			"  esc        back to list or clear search",
 			"",
 			styleSection.Render("ACTIONS"),
@@ -704,10 +759,30 @@ func (m Model) renderFooter() string {
 	}
 
 	var hints []string
-	if m.mode == modeViewer {
-		hints = []string{hintPair("j/k", "scroll"), hintPair("␣", "done"), hintPair("p", "prio"), hintPair("y", "copy"), hintPair("esc", "back")}
-	} else {
+	switch {
+	case m.mode == modeViewer:
 		hints = []string{
+			hintPair("j/k", "scroll"),
+			hintPair("g/G", "top/end"),
+			hintPair("e", "edit"),
+			hintPair("␣", "done"),
+			hintPair("p", "prio"),
+			hintPair("y", "copy"),
+			hintPair("esc", "back"),
+		}
+	case m.focusPreview && m.IsSplitPane():
+		hints = []string{
+			hintPair("j/k", "scroll"),
+			hintPair("g/G", "top/end"),
+			hintPair("enter", "expand"),
+			hintPair("tab", "list"),
+			hintPair("e", "edit"),
+			hintPair("␣", "done"),
+			hintPair("y", "copy"),
+		}
+	default:
+		hints = []string{
+			hintPair("enter", "open"),
 			hintPair("n", "new"),
 			hintPair("e", "edit"),
 			hintPair("␣", "done"),

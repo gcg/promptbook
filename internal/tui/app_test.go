@@ -525,3 +525,120 @@ func TestTabTogglesSplitPaneFocusAndProgressLegend(t *testing.T) {
 		t.Fatalf("expected compact priority legend at width 72, got:\n%s", narrowView)
 	}
 }
+
+func TestActivityWrapsWithoutHorizontalClipping(t *testing.T) {
+	now := time.Date(2026, 12, 1, 13, 13, 0, 0, time.UTC)
+	p := model.NewPrompt("act001", "Post-merge check", "Short body.", "claude", now)
+	p.AppendHistory("claude", "completed", "Checked 13:12 EET, ~2h after deploy. v1.0.15 liveness probe healthy with zero restarts and TAIL_MARKER_VISIBLE.", now.Add(time.Minute))
+
+	st, loc := setupTestStore(t, p)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "TAIL_MARKER_VISIBLE") {
+		t.Fatalf("expected wrapped activity detail tail to be visible, got:\n%s", view)
+	}
+	for i, line := range strings.Split(m.View(), "\n")[:23] {
+		if gotW := lipgloss.Width(line); gotW != 120 {
+			t.Fatalf("line %d exceeded/shortened width 120 (got %d): %q", i, gotW, stripANSI(line))
+		}
+	}
+}
+
+func TestSplitPaneEnterOpensFullScreenViewerAndRestoresWidth(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	var bodyLines []string
+	for i := range 30 {
+		bodyLines = append(bodyLines, fmt.Sprintf("Body paragraph line %02d", i))
+	}
+	p := model.NewPrompt("fs0001", "Long prompt", strings.Join(bodyLines, "\n\n"), "claude", now)
+	p.AppendHistory("claude", "completed", "FINAL_ACTIVITY_NOTE", now.Add(time.Minute))
+
+	st, loc := setupTestStore(t, p)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 20})
+
+	splitW := m.ViewerWidth()
+	if splitW != 65 {
+		t.Fatalf("expected split-pane ViewerWidth 65, got %d", splitW)
+	}
+
+	// Enter opens full-screen viewer even in split-pane mode.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if !m.InViewer() {
+		t.Fatalf("expected InViewer() == true after Enter in split-pane mode")
+	}
+	if got := m.ViewerWidth(); got != 116 {
+		t.Fatalf("expected full-screen ViewerWidth 116 (120-4), got %d", got)
+	}
+
+	// 'G' jumps to bottom revealing activity; 'g' jumps back to top.
+	m = updateModel(t, m, keyRune('G'))
+	if !strings.Contains(stripANSI(m.View()), "FINAL_ACTIVITY_NOTE") {
+		t.Fatalf("expected FINAL_ACTIVITY_NOTE after pressing G, got:\n%s", stripANSI(m.View()))
+	}
+	m = updateModel(t, m, keyRune('g'))
+	if !strings.Contains(stripANSI(m.View()), "Body paragraph line 00") {
+		t.Fatalf("expected top of body after pressing g, got:\n%s", stripANSI(m.View()))
+	}
+
+	// Esc returns to split-pane and restores split viewer width.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.InViewer() {
+		t.Fatalf("expected InViewer() == false after Esc")
+	}
+	if got := m.ViewerWidth(); got != splitW {
+		t.Fatalf("expected ViewerWidth restored to %d, got %d", splitW, got)
+	}
+}
+
+func TestMouseWheelScrollsRightPaneLeftListAndFullViewer(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	var bodyLines []string
+	for i := range 25 {
+		bodyLines = append(bodyLines, fmt.Sprintf("Scroll line %02d", i))
+	}
+	p1 := model.NewPrompt("ms0001", "First prompt", strings.Join(bodyLines, "\n\n"), "claude", now)
+	p1.AppendHistory("claude", "completed", "BOTTOM_NOTE_MS", now.Add(time.Minute))
+	p2 := model.NewPrompt("ms0002", "Second prompt", "Second body", "claude", now.Add(-time.Hour))
+
+	st, loc := setupTestStore(t, p1, p2)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 16})
+
+	if strings.Contains(stripANSI(m.View()), "BOTTOM_NOTE_MS") {
+		t.Fatalf("expected BOTTOM_NOTE_MS to be below fold before scrolling")
+	}
+
+	// Mouse wheel down over right preview pane (X=90 > leftW=50) scrolls preview, not list.
+	for range 25 {
+		m = updateModel(t, m, tea.MouseMsg{X: 90, Y: 8, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	}
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "BOTTOM_NOTE_MS") {
+		t.Fatalf("expected mouse wheel over right pane to scroll to BOTTOM_NOTE_MS, got:\n%s", view)
+	}
+	if !strings.Contains(view, "▎○ ● First prompt") {
+		t.Fatalf("expected selection to remain on First prompt, got:\n%s", view)
+	}
+
+	// Mouse wheel down over left list pane (X=10 <= leftW=50) moves list selection to Second prompt.
+	m = updateModel(t, m, tea.MouseMsg{X: 10, Y: 5, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	if !strings.Contains(stripANSI(m.View()), "Second body") {
+		t.Fatalf("expected mouse wheel over left pane to select Second prompt, got:\n%s", stripANSI(m.View()))
+	}
+
+	// Mouse wheel up over left pane returns to First prompt, then Enter -> mouse wheel down in full-screen viewer.
+	m = updateModel(t, m, tea.MouseMsg{X: 10, Y: 5, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if strings.Contains(stripANSI(m.View()), "BOTTOM_NOTE_MS") {
+		t.Fatalf("expected BOTTOM_NOTE_MS to be below fold in full-screen viewer before scrolling")
+	}
+	for range 25 {
+		m = updateModel(t, m, tea.MouseMsg{X: 40, Y: 8, Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	}
+	if !strings.Contains(stripANSI(m.View()), "BOTTOM_NOTE_MS") {
+		t.Fatalf("expected mouse wheel in full-screen viewer to scroll to BOTTOM_NOTE_MS, got:\n%s", stripANSI(m.View()))
+	}
+}

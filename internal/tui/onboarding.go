@@ -20,7 +20,6 @@ func NewOnboardingModel(loc store.Location) OnboardingModel {
 	return OnboardingModel{loc: loc, hasGitChoice: loc.GitRoot != "" && filepath.Clean(loc.GitRoot) != filepath.Clean(loc.WorkspaceDir), width: 80, height: 24}
 }
 
-func (o *OnboardingModel) SetWidth(w int)   { o.width = w }
 func (o *OnboardingModel) SetSize(w, h int) { o.width, o.height = w, h }
 
 func (o *OnboardingModel) Update(msg tea.KeyMsg) (string, string, bool, bool) {

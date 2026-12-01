@@ -129,7 +129,6 @@ func (m Model) InEditor() bool                 { return m.mode == modeEditor }
 func (m Model) InOnboarding() bool             { return m.mode == modeOnboarding }
 func (m Model) InSettings() bool               { return m.mode == modeSettings }
 func (m Model) SortMode() model.SortMode       { return m.sort }
-func (m Model) FilterMode() FilterMode         { return m.filter }
 func (m Model) ViewerWidth() int               { return m.viewer.width }
 func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(nil), m.visible...) }
 
@@ -244,31 +243,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case modeViewer:
 			m.statusMsg = ""
-			switch k {
-			case "esc", "q":
+			if k == "esc" || k == "q" {
 				m.mode = modeList
 				m.resizeViewer()
 				m.syncViewer()
-			case " ":
-				m.toggleDone()
-			case "p":
-				m.cyclePriority()
-			case "y":
-				return m, m.copySelected()
-			case "e":
-				if target := m.selectedPrompt(); target != nil {
-					m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
-					return m, textinput.Blink
-				}
-			case "g":
-				m.viewer.vp.GotoTop()
-			case "G":
-				m.viewer.vp.GotoBottom()
-			default:
-				var cmd tea.Cmd
-				m.viewer.vp, cmd = m.viewer.vp.Update(msg)
-				return m, cmd
+				return m, nil
 			}
+			return m.updateViewerKeys(msg)
 		default:
 			return m.updateList(msg)
 		}
@@ -330,30 +311,8 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.syncViewer()
 			}
 			return m, nil
-		case "g":
-			m.viewer.vp.GotoTop()
-			return m, nil
-		case "G":
-			m.viewer.vp.GotoBottom()
-			return m, nil
-		case " ":
-			m.toggleDone()
-			return m, nil
-		case "p":
-			m.cyclePriority()
-			return m, nil
-		case "y":
-			return m, m.copySelected()
-		case "e":
-			if target := m.selectedPrompt(); target != nil {
-				m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
-				return m, textinput.Blink
-			}
-			return m, nil
 		}
-		var cmd tea.Cmd
-		m.viewer.vp, cmd = m.viewer.vp.Update(msg)
-		return m, cmd
+		return m.updateViewerKeys(msg)
 	}
 	switch k {
 	case "q":
@@ -418,6 +377,34 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeHelp
 	}
 	return m, nil
+}
+
+func (m Model) updateViewerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case " ":
+		m.toggleDone()
+		return m, nil
+	case "p":
+		m.cyclePriority()
+		return m, nil
+	case "y":
+		return m, m.copySelected()
+	case "e":
+		if target := m.selectedPrompt(); target != nil {
+			m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
+			return m, textinput.Blink
+		}
+		return m, nil
+	case "g":
+		m.viewer.vp.GotoTop()
+		return m, nil
+	case "G":
+		m.viewer.vp.GotoBottom()
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.viewer.vp, cmd = m.viewer.vp.Update(msg)
+	return m, cmd
 }
 
 func (m *Model) startWatching() {

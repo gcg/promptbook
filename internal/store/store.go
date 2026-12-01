@@ -77,19 +77,24 @@ func (s *Store) Save(p *model.Prompt) error {
 	if err := os.MkdirAll(s.PromptsDir(), 0o755); err != nil {
 		return fmt.Errorf("create prompts dir: %w", err)
 	}
-	if p.ID == "" {
-		id, err := generateID(6)
+	isNew := p.ID == ""
+	if isNew {
+		id, err := s.generateUniqueID(6)
 		if err != nil {
 			return fmt.Errorf("generate prompt id: %w", err)
 		}
 		p.ID = id
 	}
 
-	targetPath, _, err := s.findByID(p.ID)
-	if err != nil {
-		if !errors.Is(err, ErrNotFound) {
+	var targetPath string
+	if !isNew {
+		var err error
+		targetPath, _, err = s.findByID(p.ID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
+	}
+	if targetPath == "" {
 		ts := p.CreatedAt
 		if ts.IsZero() {
 			ts = time.Now()
@@ -103,6 +108,28 @@ func (s *Store) Save(p *model.Prompt) error {
 		return err
 	}
 	return writeAtomic(targetPath, data)
+}
+
+func (s *Store) generateUniqueID(n int) (string, error) {
+	entries, _ := os.ReadDir(s.PromptsDir())
+	for range 8 {
+		id, err := generateID(n)
+		if err != nil {
+			return "", err
+		}
+		needle := "-" + id + "-"
+		collision := false
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.Contains(strings.ToLower(entry.Name()), needle) {
+				collision = true
+				break
+			}
+		}
+		if !collision {
+			return id, nil
+		}
+	}
+	return generateID(n)
 }
 
 func (s *Store) Delete(id string) error {
@@ -124,11 +151,22 @@ func (s *Store) findByID(id string) (string, model.Prompt, error) {
 	if err != nil {
 		return "", model.Prompt{}, fmt.Errorf("read prompts dir: %w", err)
 	}
+	needle := "-" + strings.ToLower(id) + "-"
+	var fallback []string
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
 			continue
 		}
 		path := filepath.Join(s.PromptsDir(), entry.Name())
+		if strings.Contains(strings.ToLower(entry.Name()), needle) {
+			if p, err := readPromptFile(path); err == nil && strings.EqualFold(p.ID, id) {
+				return path, p, nil
+			}
+			continue
+		}
+		fallback = append(fallback, path)
+	}
+	for _, path := range fallback {
 		if p, err := readPromptFile(path); err == nil && strings.EqualFold(p.ID, id) {
 			return path, p, nil
 		}

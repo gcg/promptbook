@@ -532,7 +532,7 @@ func (m Model) View() string {
 			"  n / e      new prompt / edit selected prompt",
 			"  space      toggle open / completed",
 			"  p          cycle priority (" + priorityDot(model.PriorityHigh) + " high  " + priorityDot(model.PriorityNormal) + " normal  " + priorityDot(model.PriorityLow) + " low)",
-			"  y          copy prompt to clipboard (OSC 52)",
+			"  y          copy prompt body to clipboard",
 			"  d          delete selected prompt",
 			"",
 			styleSection.Render("VIEW"),

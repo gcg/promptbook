@@ -480,7 +480,7 @@ func TestCopySelectedPromptOSC52(t *testing.T) {
 	}
 	cmd()
 
-	wantB64 := base64.StdEncoding.EncodeToString([]byte("# Copy me\n\nPrompt markdown body"))
+	wantB64 := base64.StdEncoding.EncodeToString([]byte("Prompt markdown body"))
 	if !strings.Contains(buf.String(), wantB64) {
 		t.Fatalf("expected OSC 52 payload containing %q, got %q", wantB64, buf.String())
 	}

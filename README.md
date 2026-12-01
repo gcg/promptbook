@@ -195,7 +195,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `n` / `e` | Create new prompt / edit selected prompt |
 | `Space` | Toggle selected prompt between `open` and `done` |
 | `p` | Cycle priority (`normal` → `high` → `low`) inline |
-| `y` | Copy selected prompt to clipboard via OSC 52 (works in tmux/SSH) |
+| `y` | Copy selected prompt body to clipboard (OS clipboard + OSC 52 for tmux/SSH) |
 | `d` | Delete selected prompt (`y`/`n` confirmation) |
 | `f` | Cycle filter (`all` → `open` → `agent` → `priority`) |
 | `s` | Cycle sort (`default` → `priority` → `created` → `updated`) |

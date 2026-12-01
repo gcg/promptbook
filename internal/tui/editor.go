@@ -178,6 +178,24 @@ func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
 	return nil, false, cmd
 }
 
+// UpdateMsg forwards non-key Bubble Tea messages (such as cursor.BlinkMsg) to the focused input.
+func (e *EditorModel) UpdateMsg(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	switch e.field {
+	case edTitle:
+		e.title, cmd = e.title.Update(msg)
+	case edAgent:
+		e.agent, cmd = e.agent.Update(msg)
+	case edDue:
+		e.due, cmd = e.due.Update(msg)
+	case edBody:
+		if !e.preview {
+			e.body, cmd = e.body.Update(msg)
+		}
+	}
+	return cmd
+}
+
 func (e *EditorModel) updateAgentInput(msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
 	val := e.agent.Value()

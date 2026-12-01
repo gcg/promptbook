@@ -331,3 +331,32 @@ func TestEditorEnterAdvancesFieldsAndNewlinesInBody(t *testing.T) {
 		t.Fatalf("expected multiline body preserved, got %q", p.Body)
 	}
 }
+
+func TestCursorBlinkMessagesForwardedInSearchAndEditor(t *testing.T) {
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	// Enter search mode; Update returns initial blink cmd.
+	next, blinkCmd := m.Update(keyRune('/'))
+	m = next.(tui.Model)
+	if blinkCmd == nil {
+		t.Fatalf("expected non-nil blink cmd when entering search mode")
+	}
+	_, nextBlink := m.Update(blinkCmd())
+	if nextBlink == nil {
+		t.Fatalf("expected search mode to forward cursor.BlinkMsg and schedule next blink")
+	}
+
+	// Exit search and enter editor mode.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	next, blinkCmd = m.Update(keyRune('n'))
+	m = next.(tui.Model)
+	if blinkCmd == nil {
+		t.Fatalf("expected non-nil blink cmd when entering editor mode")
+	}
+	_, nextBlink = m.Update(blinkCmd())
+	if nextBlink == nil {
+		t.Fatalf("expected editor mode to forward cursor.BlinkMsg and schedule next blink")
+	}
+}

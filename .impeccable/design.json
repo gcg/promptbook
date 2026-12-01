@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T12:49:00Z",
+  "title": "Design System: Promptbook",
+  "extensions": {
+    "colorMeta": {
+      "terminal-blue": {
+        "role": "primary",
+        "displayName": "Terminal Blue",
+        "canonical": "#5ba5f6",
+        "tonalRamp": [
+          "oklch(22% 0.06 250)",
+          "oklch(32% 0.10 250)",
+          "oklch(44% 0.14 250)",
+          "oklch(56% 0.16 250)",
+          "oklch(70% 0.16 250)",
+          "oklch(78% 0.12 250)",
+          "oklch(87% 0.07 250)",
+          "oklch(95% 0.02 250)"
+        ]
+      },
+      "terminal-blue-hover": {
+        "role": "primary",
+        "displayName": "Terminal Blue Hover",
+        "canonical": "#74b4f8",
+        "tonalRamp": [
+          "oklch(24% 0.05 250)",
+          "oklch(35% 0.09 250)",
+          "oklch(48% 0.13 250)",
+          "oklch(62% 0.15 250)",
+          "oklch(75% 0.14 250)",
+          "oklch(83% 0.10 250)",
+          "oklch(90% 0.05 250)",
+          "oklch(96% 0.02 250)"
+        ]
+      },
+      "terminal-blue-ink": {
+        "role": "primary",
+        "displayName": "Terminal Blue Ink",
+        "canonical": "#0d1117",
+        "tonalRamp": [
+          "oklch(15% 0.01 255)",
+          "oklch(22% 0.015 255)",
+          "oklch(32% 0.015 255)",
+          "oklch(44% 0.015 255)",
+          "oklch(58% 0.012 255)",
+          "oklch(72% 0.01 255)",
+          "oklch(85% 0.008 255)",
+          "oklch(95% 0.004 255)"
+        ]
+      },
+      "canvas-charcoal": {
+        "role": "neutral",
+        "displayName": "Canvas Charcoal",
+        "canonical": "#0f1117",
+        "tonalRamp": [
+          "oklch(16% 0.012 260)",
+          "oklch(24% 0.014 260)",
+          "oklch(34% 0.014 260)",
+          "oklch(46% 0.014 260)",
+          "oklch(60% 0.012 260)",
+          "oklch(74% 0.01 260)",
+          "oklch(86% 0.007 260)",
+          "oklch(95% 0.004 260)"
+        ]
+      },
+      "surface-slate": {
+        "role": "neutral",
+        "displayName": "Surface Slate",
+        "canonical": "#161a23",
+        "tonalRamp": [
+          "oklch(18% 0.015 260)",
+          "oklch(26% 0.018 260)",
+          "oklch(36% 0.018 260)",
+          "oklch(48% 0.016 260)",
+          "oklch(62% 0.014 260)",
+          "oklch(76% 0.01 260)",
+          "oklch(87% 0.007 260)",
+          "oklch(95% 0.004 260)"
+        ]
+      },
+      "card-slate": {
+        "role": "neutral",
+        "displayName": "Card Slate",
+        "canonical": "#181b24",
+        "tonalRamp": [
+          "oklch(19% 0.015 262)",
+          "oklch(27% 0.018 262)",
+          "oklch(37% 0.018 262)",
+          "oklch(49% 0.016 262)",
+          "oklch(63% 0.014 262)",
+          "oklch(76% 0.01 262)",
+          "oklch(87% 0.007 262)",
+          "oklch(95% 0.004 262)"
+        ]
+      },
+      "terminal-well": {
+        "role": "neutral",
+        "displayName": "Terminal Well",
+        "canonical": "#12171b",
+        "tonalRamp": [
+          "oklch(17% 0.012 235)",
+          "oklch(25% 0.015 235)",
+          "oklch(35% 0.015 235)",
+          "oklch(47% 0.014 235)",
+          "oklch(61% 0.012 235)",
+          "oklch(75% 0.009 235)",
+          "oklch(86% 0.006 235)",
+          "oklch(95% 0.003 235)"
+        ]
+      },
+      "chip-slate": {
+        "role": "neutral",
+        "displayName": "Chip Slate",
+        "canonical": "#1e2330",
+        "tonalRamp": [
+          "oklch(21% 0.02 262)",
+          "oklch(29% 0.022 262)",
+          "oklch(39% 0.022 262)",
+          "oklch(51% 0.02 262)",
+          "oklch(64% 0.016 262)",
+          "oklch(77% 0.012 262)",
+          "oklch(88% 0.008 262)",
+          "oklch(95% 0.004 262)"
+        ]
+      },
+      "border-subtle": {
+        "role": "neutral",
+        "displayName": "Border Subtle",
+        "canonical": "#282e3b",
+        "tonalRamp": [
+          "oklch(20% 0.018 260)",
+          "oklch(30% 0.022 260)",
+          "oklch(40% 0.022 260)",
+          "oklch(52% 0.02 260)",
+          "oklch(65% 0.016 260)",
+          "oklch(77% 0.012 260)",
+          "oklch(88% 0.008 260)",
+          "oklch(95% 0.004 260)"
+        ]
+      },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "Border Strong",
+        "canonical": "#373f50",
+        "tonalRamp": [
+          "oklch(22% 0.02 260)",
+          "oklch(32% 0.025 260)",
+          "oklch(42% 0.025 260)",
+          "oklch(54% 0.022 260)",
+          "oklch(66% 0.018 260)",
+          "oklch(78% 0.013 260)",
+          "oklch(88% 0.008 260)",
+          "oklch(95% 0.004 260)"
+        ]
+      },
+      "ink-primary": {
+        "role": "neutral",
+        "displayName": "Ink Primary",
+        "canonical": "#f1f2f3",
+        "tonalRamp": [
+          "oklch(16% 0.004 250)",
+          "oklch(28% 0.004 250)",
+          "oklch(40% 0.004 250)",
+          "oklch(52% 0.004 250)",
+          "oklch(66% 0.004 250)",
+          "oklch(78% 0.004 250)",
+          "oklch(89% 0.003 250)",
+          "oklch(96% 0.002 250)"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Ink Secondary",
+        "canonical": "#a5aab2",
+        "tonalRamp": [
+          "oklch(18% 0.008 255)",
+          "oklch(30% 0.01 255)",
+          "oklch(42% 0.012 255)",
+          "oklch(56% 0.012 255)",
+          "oklch(70% 0.011 255)",
+          "oklch(80% 0.009 255)",
+          "oklch(89% 0.006 255)",
+          "oklch(96% 0.003 255)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "canonical": "#8d94a0",
+        "tonalRamp": [
+          "oklch(18% 0.01 258)",
+          "oklch(30% 0.014 258)",
+          "oklch(42% 0.016 258)",
+          "oklch(55% 0.016 258)",
+          "oklch(66% 0.015 258)",
+          "oklch(78% 0.012 258)",
+          "oklch(88% 0.008 258)",
+          "oklch(95% 0.004 258)"
+        ]
+      },
+      "status-included": {
+        "role": "semantic",
+        "displayName": "Status Included",
+        "canonical": "#7ec699",
+        "tonalRamp": [
+          "oklch(22% 0.04 152)",
+          "oklch(34% 0.06 152)",
+          "oklch(46% 0.08 152)",
+          "oklch(60% 0.09 152)",
+          "oklch(76% 0.09 152)",
+          "oklch(84% 0.07 152)",
+          "oklch(91% 0.04 152)",
+          "oklch(96% 0.02 152)"
+        ]
+      },
+      "status-excluded": {
+        "role": "semantic",
+        "displayName": "Status Excluded",
+        "canonical": "#f2777a",
+        "tonalRamp": [
+          "oklch(22% 0.06 20)",
+          "oklch(34% 0.10 20)",
+          "oklch(46% 0.13 20)",
+          "oklch(58% 0.15 20)",
+          "oklch(70% 0.15 20)",
+          "oklch(80% 0.11 20)",
+          "oklch(89% 0.06 20)",
+          "oklch(96% 0.02 20)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero headline only, balanced across lines with tight negative tracking."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Top-level documentation section headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel titles, use-case card headings, and feature headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Section subtitles, panel notes, feature explanations, and card copy."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase table headers, TUI pane labels, tabs, command chips, and keycaps."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Install commands, shell blocks, YAML frontmatter, and directory trees."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "transition-fast",
+        "value": "120ms ease",
+        "purpose": "Button active press and TUI prompt list selection feedback."
+      },
+      {
+        "name": "transition-standard",
+        "value": "140ms ease",
+        "purpose": "Color, border, and background hover transitions on links, buttons, tabs, and cards."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet",
+        "value": "1100px"
+      },
+      {
+        "name": "mobile",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Copy Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast Terminal Blue primary action button used in the hero install bar.",
+      "html": "<button type=\"button\" class=\"ds-copy-btn\">Copy</button>",
+      "css": ".ds-copy-btn { background: var(--accent-blue, #5ba5f6); color: var(--accent-blue-ink, #0d1117); border: none; border-radius: 7px; padding: 8px 18px; font-family: var(--font-sans, \"Menbere\", system-ui, sans-serif); font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 140ms ease, transform 120ms ease; } .ds-copy-btn:hover { background: var(--accent-blue-hover, #74b4f8); } .ds-copy-btn:active { transform: translateY(1px); } .ds-copy-btn:focus-visible { outline: 2px solid var(--accent-blue, #5ba5f6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Inline Code Copy Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Compact secondary copy trigger pinned inside recessed code boxes.",
+      "html": "<button type=\"button\" class=\"ds-mini-copy\">Copy</button>",
+      "css": ".ds-mini-copy { background: var(--bg-chip, #1e2330); color: var(--ink-primary, #f1f2f3); border: 1px solid var(--border-strong, #373f50); border-radius: 6px; padding: 4px 10px; font-family: var(--font-sans, \"Menbere\", system-ui, sans-serif); font-size: 12px; font-weight: 700; cursor: pointer; transition: border-color 140ms ease, color 140ms ease; } .ds-mini-copy:hover { border-color: var(--accent-blue, #5ba5f6); color: var(--accent-blue, #5ba5f6); } .ds-mini-copy:focus-visible { outline: 2px solid var(--accent-blue, #5ba5f6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Target Switcher Tabs",
+      "kind": "chip",
+      "refersTo": "tab",
+      "description": "Monospace segmented tabs for switching agent skill targets or dark/light screenshots.",
+      "html": "<div class=\"ds-tab-row\" role=\"tablist\"><button type=\"button\" class=\"ds-tab-btn ds-tab-active\" role=\"tab\" aria-selected=\"true\">claude</button><button type=\"button\" class=\"ds-tab-btn\" role=\"tab\" aria-selected=\"false\">agy</button><button type=\"button\" class=\"ds-tab-btn\" role=\"tab\" aria-selected=\"false\">codex</button></div>",
+      "css": ".ds-tab-row { display: flex; flex-wrap: wrap; gap: 6px; } .ds-tab-btn { background: var(--bg-chip, #1e2330); color: var(--ink-secondary, #a5aab2); border: 1px solid var(--border-subtle, #282e3b); border-radius: 6px; padding: 5px 11px; font-family: var(--font-mono, \"JetBrains Mono\", ui-monospace, monospace); font-size: 12px; cursor: pointer; transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease; } .ds-tab-btn:hover { color: var(--ink-primary, #f1f2f3); border-color: var(--border-strong, #373f50); } .ds-tab-btn.ds-tab-active { background: var(--accent-blue, #5ba5f6); color: var(--accent-blue-ink, #0d1117); border-color: var(--accent-blue, #5ba5f6); font-weight: 700; } .ds-tab-btn:focus-visible { outline: 2px solid var(--accent-blue, #5ba5f6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Command Chip & Keycap",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Monospace command badge and keyboard shortcut keycap used across cards and tables.",
+      "html": "<div class=\"ds-chip-group\"><span class=\"ds-cmd-chip\">promptbook --agent=claude</span><kbd class=\"ds-kbd\">Ctrl+P</kbd></div>",
+      "css": ".ds-chip-group { display: inline-flex; align-items: center; gap: 8px; } .ds-cmd-chip { font-family: var(--font-mono, \"JetBrains Mono\", ui-monospace, monospace); font-size: 12px; color: var(--ink-secondary, #a5aab2); background: var(--bg-chip, #1e2330); border: 1px solid var(--border-subtle, #282e3b); border-radius: 6px; padding: 4px 9px; } .ds-kbd { display: inline-block; font-family: var(--font-mono, \"JetBrains Mono\", ui-monospace, monospace); font-size: 12px; color: var(--accent-blue, #5ba5f6); background: var(--bg-chip, #1e2330); border: 1px solid var(--border-subtle, #282e3b); border-radius: 4px; padding: 1px 5px; }"
+    },
+    {
+      "name": "Use-Case Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Clickable summary card linking hero workflows to compact documentation sections.",
+      "html": "<a class=\"ds-usecase-card\" href=\"#agent-cli\"><h3>Agent CLI Isolation</h3><p>Enforce scoped reads and deterministic JSON/Markdown mutations with --agent=claude.</p><span class=\"ds-card-chip\">promptbook --agent=claude</span></a>",
+      "css": ".ds-usecase-card { display: flex; flex-direction: column; max-width: 340px; background: var(--bg-card, #181b24); border: 1px solid var(--border-subtle, #282e3b); border-radius: 12px; padding: 20px 22px 18px; text-decoration: none; color: var(--ink-primary, #f1f2f3); font-family: var(--font-sans, \"Menbere\", system-ui, sans-serif); transition: border-color 140ms ease, background-color 140ms ease; } .ds-usecase-card:hover { border-color: var(--accent-blue, #5ba5f6); background: #1b1f2a; } .ds-usecase-card:focus-visible { outline: 2px solid var(--accent-blue, #5ba5f6); outline-offset: 2px; } .ds-usecase-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink-primary, #f1f2f3); } .ds-usecase-card p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.5; color: var(--ink-secondary, #a5aab2); } .ds-card-chip { align-self: flex-start; font-family: var(--font-mono, \"JetBrains Mono\", ui-monospace, monospace); font-size: 12px; color: var(--ink-secondary, #a5aab2); background: var(--bg-chip, #1e2330); border: 1px solid var(--border-subtle, #282e3b); border-radius: 6px; padding: 4px 9px; }"
+    },
+    {
+      "name": "Quick Install Bar",
+      "kind": "custom",
+      "refersTo": "install-bar",
+      "description": "Elevated slate command bar pairing two-line shell setup with a primary Copy button.",
+      "html": "<div class=\"ds-install-bar\"><pre class=\"ds-install-code\"><code><span class=\"ds-sigil\">$</span> go install github.com/gcg/promptbook/cmd/promptbook@latest\n<span class=\"ds-sigil\">$</span> promptbook skill install --target=claude</code></pre><button type=\"button\" class=\"ds-install-copy\">Copy</button></div>",
+      "css": ".ds-install-bar { background: var(--bg-surface, #161a23); border: 1px solid var(--border-subtle, #282e3b); border-radius: 10px; padding: 13px 16px 13px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; } .ds-install-code { margin: 0; font-family: var(--font-mono, \"JetBrains Mono\", ui-monospace, monospace); font-size: 13px; line-height: 1.6; color: var(--ink-primary, #f1f2f3); overflow-x: auto; white-space: pre; } .ds-sigil { color: var(--accent-blue, #5ba5f6); user-select: none; } .ds-install-copy { flex-shrink: 0; background: var(--accent-blue, #5ba5f6); color: var(--accent-blue-ink, #0d1117); border: none; border-radius: 7px; padding: 8px 18px; font-family: var(--font-sans, \"Menbere\", system-ui, sans-serif); font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 140ms ease, transform 120ms ease; } .ds-install-copy:hover { background: var(--accent-blue-hover, #74b4f8); } .ds-install-copy:active { transform: translateY(1px); } .ds-install-copy:focus-visible { outline: 2px solid var(--accent-blue, #5ba5f6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Sticky Site Header",
+      "kind": "nav",
+      "refersTo": "nav-header",
+      "description": "Translucent sticky navigation bar with inline terminal mark, section links, and external GitHub link.",
+      "html": "<header class=\"ds-header\"><a class=\"ds-brand\" href=\"#top\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 20 20\" fill=\"none\" aria-hidden=\"true\"><rect x=\"1.5\" y=\"2.5\" width=\"17\" height=\"15\" rx=\"3\" stroke=\"currentColor\" stroke-width=\"1.5\"/><path d=\"M5.5 7.5L8.5 10L5.5 12.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M10.5 12.5H14.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg><span>Promptbook</span></a><nav class=\"ds-nav\"><a href=\"#install-docs\">Install</a><a href=\"#tui\">TUI</a><a href=\"#agent-cli\">Agent CLI</a><a href=\"#storage\">Storage</a><a href=\"#keybindings\">Keybindings</a></nav><a class=\"ds-gh\" href=\"https://github.com/gcg/promptbook\"><span>GitHub</span><svg width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\"><path d=\"M4.5 11.5L11.5 4.5M6 4.5H11.5V10\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></a></header>",
+      "css": ".ds-header { height: 62px; padding: 0 24px; background: rgba(15, 17, 23, 0.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-subtle, #282e3b); display: flex; align-items: center; justify-content: space-between; gap: 24px; font-family: var(--font-sans, \"Menbere\", system-ui, sans-serif); } .ds-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-primary, #f1f2f3); text-decoration: none; font-weight: 700; font-size: 20px; letter-spacing: -0.02em; } .ds-brand svg { color: var(--accent-blue, #5ba5f6); } .ds-nav { display: flex; align-items: center; gap: 24px; } .ds-nav a, .ds-gh { color: var(--ink-secondary, #a5aab2); text-decoration: none; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; transition: color 140ms ease; } .ds-nav a:hover, .ds-gh:hover { color: var(--ink-primary, #f1f2f3); } .ds-header a:focus-visible { outline: 2px solid var(--accent-blue, #5ba5f6); outline-offset: 2px; }"
+    },
+    {
+      "name": "Terminal Code Box",
+      "kind": "custom",
+      "refersTo": "code-box",
+      "description": "Recessed terminal well for shell snippets, YAML frontmatter, and directory trees with top-right copy button.",
+      "html": "<div class=\"ds-code-box\"><pre><code><span class=\"ds-c-muted\"># Check agent queue</span>\npromptbook --agent=claude</code></pre><button type=\"button\" class=\"ds-box-copy\">Copy</button></div>",
+      "css": ".ds-code-box { position: relative; background: var(--bg-term, #12171b); border: 1px solid var(--border-subtle, #282e3b); border-radius: 8px; padding: 14px 16px; overflow-x: auto; } .ds-code-box pre { margin: 0; font-family: var(--font-mono, \"JetBrains Mono\", ui-monospace, monospace); font-size: 12.5px; line-height: 1.65; color: var(--ink-primary, #f1f2f3); padding-right: 60px; } .ds-c-muted { color: var(--ink-muted, #8d94a0); } .ds-box-copy { position: absolute; top: 10px; right: 10px; background: var(--bg-chip, #1e2330); color: var(--ink-primary, #f1f2f3); border: 1px solid var(--border-strong, #373f50); border-radius: 6px; padding: 4px 10px; font-family: var(--font-sans, \"Menbere\", system-ui, sans-serif); font-size: 12px; font-weight: 700; cursor: pointer; transition: border-color 140ms ease, color 140ms ease; } .ds-box-copy:hover { border-color: var(--accent-blue, #5ba5f6); color: var(--accent-blue, #5ba5f6); } .ds-box-copy:focus-visible { outline: 2px solid var(--accent-blue, #5ba5f6); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Terminal Workbench",
+    "overview": "Promptbook's visual system speaks the native language of open-source CLI and TUI tools—dark, quiet, high-contrast, and immediately scannable. Every surface is calibrated for developers who spend their day inside `tmux` splits and code editors: no decorative gradients, no drop shadows, and no marketing ornament competing with commands, YAML frontmatter, or keybindings.\n\nHierarchy is carried by stepped charcoal luminance, crisp 1px hairlines, and a single saturated terminal blue reserved for interactive triggers, active states, and keyboard hints. Self-hosted geometric sans (`Menbere`) gives headings and explanations calm clarity, while `JetBrains Mono` anchors commands, file layouts, paths, and tabular reference rows.",
+    "keyCharacteristics": [
+      "Stepped dark charcoal surfaces separated by 1px slate hairlines rather than drop shadows.",
+      "Single primary accent (`terminal-blue`) focused strictly on copy actions, active selections, focus outlines, and `<kbd>` hints.",
+      "Self-hosted `Menbere` + `JetBrains Mono` pairing with tabular numerals in logs and reference tables.",
+      "Dense, single-column-to-split-grid reference layout built for fast scanning and copy-paste utility."
+    ],
+    "rules": [
+      {
+        "name": "The Single Accent Rule",
+        "body": "Terminal Blue (`#5ba5f6`) is the only brand accent on the canvas. Use it for primary actions, active selections, focus rings, and keyboard affordances—never for decorative fills, large banners, or body text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Restraint Rule",
+        "body": "Status Included (`#7ec699`) and Status Excluded (`#f2777a`) appear strictly on boolean contract outcomes, never as general decorative highlights.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Reference Rule",
+        "body": "Apply `font-variant-numeric: tabular-nums` to all reference tables and activity logs so timestamps, flags, and aligned rows scan cleanly without horizontal jitter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Self-Hosted Font Rule",
+        "body": "Load `Menbere` and `JetBrains Mono` from local WOFF2 files with `font-display: swap` and explicit `latin` / `latin-ext` unicode ranges—never depend on external font CDNs at runtime.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Shadow Rule",
+        "body": "Never add drop shadows or glowing blur halos to cards, buttons, or terminal windows. Separate layers by luminance step and 1px hairline contrast.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do preserve the stepped charcoal luminance hierarchy (`#0f1117` → `#12171b` → `#161a23` → `#181b24` → `#1e2330`) and separate surfaces with `1px` hairlines (`#282e3b` or `#373f50`).",
+      "Do reserve Terminal Blue (`#5ba5f6`) for interactive triggers, active selections, focus-visible rings (`2px solid`), prompt sigils, and `<kbd>` hints.",
+      "Do use `JetBrains Mono` with `tabular-nums` for commands, file paths, YAML examples, activity logs, and reference tables.",
+      "Do keep every interactive control keyboard-accessible with the global `2px solid #5ba5f6` focus-visible outline (`2px` offset) and short (`120ms`–`140ms`) transitions.",
+      "Do inline small icons as clean monochrome SVGs inheriting `currentColor`."
+    ],
+    "donts": [
+      "Don't add `box-shadow`, outer glow effects, or background gradients to cards, buttons, or terminal frames.",
+      "Don't introduce additional brand accent colors or decorative status badges outside the two semantic contract states (`#7ec699` / `#f2777a`).",
+      "Don't load fonts from third-party CDNs or fall back to generic system display fonts when `Menbere` and `JetBrains Mono` WOFF2 assets are bundled locally.",
+      "Don't use oversized pill radii (`9999px`) on buttons, tabs, or cards; stay within the `4px`–`12px` technical radius scale."
+    ]
+  }
+}

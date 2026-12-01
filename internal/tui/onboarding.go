@@ -6,7 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/gcg/promtbook/internal/store"
+	"github.com/gcg/promptbook/internal/store"
 )
 
 type OnboardingModel struct {

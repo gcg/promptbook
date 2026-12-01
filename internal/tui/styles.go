@@ -6,7 +6,7 @@ import (
 
 	glamouransi "github.com/charmbracelet/glamour/ansi"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/gcg/promtbook/internal/model"
+	"github.com/gcg/promptbook/internal/model"
 )
 
 const (

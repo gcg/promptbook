@@ -8,8 +8,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gcg/promtbook/internal/model"
-	"github.com/gcg/promtbook/internal/tui"
+	"github.com/gcg/promptbook/internal/model"
+	"github.com/gcg/promptbook/internal/tui"
 )
 
 func TestWatcherEmitsOnExternalWrite(t *testing.T) {

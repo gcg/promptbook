@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gcg/promtbook/internal/model"
+	"github.com/gcg/promptbook/internal/model"
 )
 
 var ErrNotFound = errors.New("prompt not found")

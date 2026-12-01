@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gcg/promtbook/internal/model"
+	"github.com/gcg/promptbook/internal/model"
 )
 
 func writeJSON(w io.Writer, v any) error {

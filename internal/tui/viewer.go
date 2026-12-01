@@ -9,7 +9,7 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/gcg/promtbook/internal/model"
+	"github.com/gcg/promptbook/internal/model"
 )
 
 type promptViewer struct {

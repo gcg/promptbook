@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/gcg/promtbook/internal/store"
+	"github.com/gcg/promptbook/internal/store"
 )
 
 type SettingsModel struct {

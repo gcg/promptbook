@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Promptbook** (`promptbook`, Go module `github.com/gcg/promtbook`, Go 1.27) is a local, CWD-aware, Markdown-first prompt notebook and todo CLI/TUI built with Charm (`charm.land`). It serves both humans (responsive TUI) and AI agents (clean CLI + installable `SKILL.md`) from the same `.promptbook/` store.
+**Promptbook** (`promptbook`, Go module `github.com/gcg/promptbook`, Go 1.27) is a local, CWD-aware, Markdown-first prompt notebook and todo CLI/TUI built with Charm (`charm.land`). It serves both humans (responsive TUI) and AI agents (clean CLI + installable `SKILL.md`) from the same `.promptbook/` store.
 
 ## Repository Layout
 

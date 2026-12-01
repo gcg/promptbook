@@ -1,4 +1,4 @@
-module github.com/gcg/promtbook
+module github.com/gcg/promptbook
 
 go 1.27.4
 

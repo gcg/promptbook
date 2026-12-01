@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gcg/promtbook/skills"
+	"github.com/gcg/promptbook/skills"
 )
 
 var targetPaths = map[string][]string{

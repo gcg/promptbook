@@ -26,7 +26,6 @@ func NewSettingsModel(st *store.Store) SettingsModel {
 	return s
 }
 
-func (s *SettingsModel) SetWidth(w int)   { s.width = w }
 func (s *SettingsModel) SetSize(w, h int) { s.width, s.height = w, h }
 
 func (s *SettingsModel) Update(msg tea.KeyMsg) (bool, bool) {

@@ -777,3 +777,208 @@ func TestPlanOverdueBadgeAndNarrowViewerConfirmRefresh(t *testing.T) {
 		t.Fatalf("expected narrow viewer to refresh to active after confirm, got:\n%s", stripANSI(m.View()))
 	}
 }
+
+func leftClick(x, y int) tea.MouseMsg {
+	return tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
+}
+
+func findLineY(t *testing.T, view, substr string) int {
+	t.Helper()
+	for y, line := range strings.Split(stripANSI(view), "\n") {
+		if strings.Contains(line, substr) {
+			return y
+		}
+	}
+	t.Fatalf("substring %q not found in view:\n%s", substr, stripANSI(view))
+	return -1
+}
+
+func TestMouseClickSplitPaneSelectsTaskAndPlan(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	task := model.NewPrompt("tsk001", "Open Task Alpha", "Task alpha unique body.", "user", now.Add(-10*time.Minute))
+	plan := model.NewPlan("pln001", "Active Plan Beta", "Plan beta unique body.", "", "claude", now.Add(-20*time.Minute))
+	plan.Status = model.StatusActive
+	done := model.NewPrompt("don001", "Done Task Gamma", "Done gamma unique body.", "user", now.Add(-30*time.Minute))
+	done.Status = model.StatusDone
+
+	st, loc := setupTestStore(t, task, plan, done)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 28})
+	if !m.IsSplitPane() {
+		t.Fatalf("expected split-pane at width 120")
+	}
+
+	view := m.View()
+	planY := findLineY(t, view, "Active Plan Beta")
+	doneY := findLineY(t, view, "Done Task Gamma")
+
+	// Click the plan row in the left pane -> selects it and updates right preview without opening full viewer.
+	m = updateModel(t, m, leftClick(10, planY))
+	if m.InViewer() {
+		t.Fatalf("expected single-click in split-pane not to open full-screen viewer")
+	}
+	if m.IsPreviewFocused() {
+		t.Fatalf("expected left pane click to keep focus on left pane")
+	}
+	if !strings.Contains(stripANSI(m.View()), "Plan beta unique body.") {
+		t.Fatalf("expected right preview to show clicked plan body, got:\n%s", stripANSI(m.View()))
+	}
+
+	// Click the completed task below COMPLETED (1) header.
+	m = updateModel(t, m, leftClick(10, doneY))
+	if m.InViewer() {
+		t.Fatalf("expected single-click on completed task in split-pane not to open viewer")
+	}
+	if !strings.Contains(stripANSI(m.View()), "Done gamma unique body.") {
+		t.Fatalf("expected right preview to show clicked completed task body, got:\n%s", stripANSI(m.View()))
+	}
+}
+
+func TestMouseClickSplitPaneRightPaneFocusAndLeftUnfocus(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	task := model.NewPrompt("tsk001", "Task One", "Task one body.", "user", now)
+	st, loc := setupTestStore(t, task)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 28})
+
+	// Click inside right preview pane -> focuses preview.
+	m = updateModel(t, m, leftClick(90, 6))
+	if !m.IsPreviewFocused() {
+		t.Fatalf("expected click in right preview pane to focus preview")
+	}
+
+	// Click inside left pane -> unfocuses preview.
+	rowY := findLineY(t, m.View(), "Task One")
+	m = updateModel(t, m, leftClick(10, rowY))
+	if m.IsPreviewFocused() {
+		t.Fatalf("expected click in left pane to return focus to list")
+	}
+
+	// Empty list: clicking right pane should not focus preview.
+	emptySt, emptyLoc := setupTestStore(t)
+	empty := tui.NewModel(emptySt, emptyLoc)
+	empty = updateModel(t, empty, tea.WindowSizeMsg{Width: 120, Height: 28})
+	empty = updateModel(t, empty, leftClick(90, 6))
+	if empty.IsPreviewFocused() {
+		t.Fatalf("expected click in right pane with empty list not to focus preview")
+	}
+}
+
+func TestMouseClickNarrowOpensViewer(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	task := model.NewPrompt("tsk001", "First Narrow Task", "First narrow body.", "user", now.Add(-10*time.Minute))
+	plan := model.NewPlan("pln001", "Second Narrow Plan", "Second narrow plan body.", "", "claude", now.Add(-20*time.Minute))
+
+	st, loc := setupTestStore(t, task, plan)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 90, Height: 24})
+	if m.IsSplitPane() {
+		t.Fatalf("expected narrow single-pane at width 90")
+	}
+
+	planY := findLineY(t, m.View(), "Second Narrow Plan")
+	m = updateModel(t, m, leftClick(12, planY))
+	if !m.InViewer() {
+		t.Fatalf("expected single-click on row in narrow mode to open detail viewer")
+	}
+	if !strings.Contains(stripANSI(m.View()), "Second narrow plan body.") {
+		t.Fatalf("expected viewer to show clicked plan body, got:\n%s", stripANSI(m.View()))
+	}
+}
+
+func TestMouseClickIgnoresNonRowTargetsAndOtherModes(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	first := model.NewPrompt("tsk001", "First Item", "First unique body.", "user", now.Add(-10*time.Minute))
+	second := model.NewPrompt("tsk002", "Second Item", "Second unique body.", "user", now.Add(-20*time.Minute))
+	done := model.NewPrompt("don001", "Finished Item", "Finished unique body.", "user", now.Add(-30*time.Minute))
+	done.Status = model.StatusDone
+
+	st, loc := setupTestStore(t, first, second, done)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 28})
+
+	view := m.View()
+	openHdrY := findLineY(t, view, "OPEN (2)")
+	doneHdrY := findLineY(t, view, "COMPLETED (1)")
+	secondY := findLineY(t, view, "Second Item")
+
+	// Non-row clicks in split-pane: top border, filter line, blank line, OPEN header, COMPLETED header,
+	// left border, right border (leftW=50 -> X=49), separator (X=50), bottom border (Y=26), footer (Y=27),
+	// release event, and right-button click.
+	ignored := []tea.MouseMsg{
+		leftClick(10, 0),
+		leftClick(10, 1),
+		leftClick(10, 2),
+		leftClick(10, openHdrY),
+		leftClick(10, doneHdrY),
+		leftClick(0, secondY),
+		leftClick(49, secondY),
+		leftClick(50, secondY),
+		leftClick(10, 26),
+		leftClick(10, 27),
+		{X: 10, Y: secondY, Action: tea.MouseActionRelease, Button: tea.MouseButtonLeft},
+		{X: 10, Y: secondY, Action: tea.MouseActionPress, Button: tea.MouseButtonRight},
+	}
+	for i, msg := range ignored {
+		m = updateModel(t, m, msg)
+		if m.InViewer() || !strings.Contains(stripANSI(m.View()), "First unique body.") {
+			t.Fatalf("case %d (%+v): expected click to be ignored and keep First Item selected", i, msg)
+		}
+	}
+
+	// Click while in modeHelp must be ignored.
+	m = updateModel(t, m, keyRune('?'))
+	m = updateModel(t, m, leftClick(10, secondY))
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.InViewer() || !strings.Contains(stripANSI(m.View()), "First unique body.") {
+		t.Fatalf("expected click while in help overlay to be ignored")
+	}
+
+	// Click while terminal is undersized must be ignored without panicking.
+	small := updateModel(t, m, tea.WindowSizeMsg{Width: 30, Height: 8})
+	small = updateModel(t, small, leftClick(5, 4))
+	if small.InViewer() {
+		t.Fatalf("expected click in undersized terminal to be ignored")
+	}
+}
+
+func TestMouseClickScrolledListSelectsCorrectVisibleRow(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	prompts := make([]model.Prompt, 0, 15)
+	for i := range 15 {
+		p := model.NewPrompt(
+			fmt.Sprintf("scr%03d", i),
+			fmt.Sprintf("Scroll Item %02d", i),
+			fmt.Sprintf("Unique scroll body %02d.", i),
+			"user",
+			now.Add(-time.Duration(i)*time.Minute),
+		)
+		prompts = append(prompts, p)
+	}
+	st, loc := setupTestStore(t, prompts...)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 12}) // paneH=11, listH=7
+
+	for range 8 {
+		m = updateModel(t, m, keyRune('j'))
+	}
+	lines := strings.Split(stripANSI(m.View()), "\n")
+	targetY := 9 // last visible row inside pane (Y=3..9)
+	var targetNum string
+	for i := range 15 {
+		tok := fmt.Sprintf("Scroll Item %02d", i)
+		if strings.Contains(lines[targetY], tok) {
+			targetNum = fmt.Sprintf("%02d", i)
+			break
+		}
+	}
+	if targetNum == "" {
+		t.Fatalf("could not find a Scroll Item on line %d:\n%s", targetY, stripANSI(m.View()))
+	}
+
+	m = updateModel(t, m, leftClick(10, targetY))
+	wantBody := fmt.Sprintf("Unique scroll body %s.", targetNum)
+	if !strings.Contains(stripANSI(m.View()), wantBody) {
+		t.Fatalf("expected clicking scrolled row Y=%d to select item %s (%q), got:\n%s", targetY, targetNum, wantBody, stripANSI(m.View()))
+	}
+}

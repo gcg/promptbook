@@ -333,6 +333,9 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+		return m.updateMouseLeftClick(msg)
+	}
 	if msg.Button != tea.MouseButtonWheelUp && msg.Button != tea.MouseButtonWheelDown {
 		return m, nil
 	}
@@ -360,6 +363,56 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) updateMouseLeftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.mode != modeList || m.width < minTermWidth || m.height < minTermHeight {
+		return m, nil
+	}
+	paneH := max(4, m.height-1)
+	if msg.Y < 0 || msg.Y >= paneH {
+		return m, nil
+	}
+	if m.IsSplitPane() {
+		leftW, _ := m.splitWidths()
+		if msg.X > leftW && msg.X < m.width {
+			if m.selectedPrompt() != nil {
+				m.focusPreview = true
+			}
+			return m, nil
+		}
+		if msg.X < 0 || msg.X >= leftW {
+			return m, nil
+		}
+		m.focusPreview = false
+		if msg.X <= 0 || msg.X >= leftW-1 {
+			return m, nil
+		}
+		if idx, ok := m.listRowAtY(msg.Y); ok {
+			m.statusMsg = ""
+			m.cursor = idx
+			m.syncViewer()
+		}
+		return m, nil
+	}
+	if msg.X <= 0 || msg.X >= m.width-1 {
+		return m, nil
+	}
+	if idx, ok := m.listRowAtY(msg.Y); ok {
+		m.statusMsg = ""
+		m.cursor = idx
+		m.openSelectedViewer()
+	}
+	return m, nil
+}
+
+func (m *Model) openSelectedViewer() {
+	if m.selectedPrompt() == nil {
+		return
+	}
+	m.mode = modeViewer
+	m.resizeViewer()
+	m.syncViewer()
+}
+
 func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.statusMsg = ""
 	k := msg.String()
@@ -371,11 +424,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.focusPreview = false
 			return m, nil
 		case "enter":
-			if m.selectedPrompt() != nil {
-				m.mode = modeViewer
-				m.resizeViewer()
-				m.syncViewer()
-			}
+			m.openSelectedViewer()
 			return m, nil
 		}
 		return m.updateViewerKeys(msg)
@@ -395,11 +444,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.syncViewer()
 	case "enter":
-		if m.selectedPrompt() != nil {
-			m.mode = modeViewer
-			m.resizeViewer()
-			m.syncViewer()
-		}
+		m.openSelectedViewer()
 	case "esc":
 		if m.searchQuery != "" {
 			m.searchQuery = ""
@@ -797,23 +842,15 @@ func (m Model) View() string {
 	return body + "\n" + m.renderFooter()
 }
 
-func (m Model) renderList(width, height int) string {
-	sub := styleMuted.Render("filter:") + styleCyan.Render(string(m.filter)) +
-		"  " + styleMuted.Render("sort:") + styleCyan.Render(string(m.sort))
-	if m.searchQuery != "" {
-		sub += "  " + styleAccent.Render("/"+m.searchQuery)
-	}
-	headerLines := []string{sub, ""}
-	listH := max(1, height-len(headerLines))
+type listEntry struct {
+	promptIdx int
+	label     string
+}
 
+func (m Model) visibleListEntries(listH int) []listEntry {
 	if len(m.visible) == 0 {
-		msg := "No prompts match the current filter."
-		if len(m.all) == 0 {
-			msg = "No prompts yet — press n to create one."
-		}
-		return strings.Join(append(headerLines, styleMuted.Render(msg)), "\n")
+		return nil
 	}
-
 	openCount, doneCount := 0, 0
 	for _, p := range m.visible {
 		if p.Status == model.StatusDone {
@@ -821,11 +858,6 @@ func (m Model) renderList(width, height int) string {
 		} else {
 			openCount++
 		}
-	}
-
-	type listEntry struct {
-		promptIdx int
-		label     string
 	}
 	entries, cursorLine := make([]listEntry, 0, len(m.visible)+4), 0
 	var lastDone bool
@@ -846,12 +878,46 @@ func (m Model) renderList(width, height int) string {
 		}
 		entries = append(entries, listEntry{promptIdx: i})
 	}
-
 	if listH > 0 && len(entries) > listH {
 		start := min(max(0, cursorLine-listH/2), len(entries)-listH)
 		entries = entries[start : start+listH]
 	}
+	return entries
+}
 
+func (m Model) listRowAtY(y int) (int, bool) {
+	const listStartY = 3 // Y=0 top border, Y=1 filter/sort header, Y=2 blank line
+	paneH := max(4, m.height-1)
+	if y < listStartY || y >= paneH-1 {
+		return -1, false
+	}
+	listH := max(1, (paneH-2)-2)
+	entries := m.visibleListEntries(listH)
+	idx := y - listStartY
+	if idx < 0 || idx >= len(entries) || entries[idx].promptIdx < 0 {
+		return -1, false
+	}
+	return entries[idx].promptIdx, true
+}
+
+func (m Model) renderList(width, height int) string {
+	sub := styleMuted.Render("filter:") + styleCyan.Render(string(m.filter)) +
+		"  " + styleMuted.Render("sort:") + styleCyan.Render(string(m.sort))
+	if m.searchQuery != "" {
+		sub += "  " + styleAccent.Render("/"+m.searchQuery)
+	}
+	headerLines := []string{sub, ""}
+	listH := max(1, height-len(headerLines))
+
+	if len(m.visible) == 0 {
+		msg := "No prompts match the current filter."
+		if len(m.all) == 0 {
+			msg = "No prompts yet — press n to create one."
+		}
+		return strings.Join(append(headerLines, styleMuted.Render(msg)), "\n")
+	}
+
+	entries := m.visibleListEntries(listH)
 	lines, now := make([]string, 0, len(entries)), time.Now()
 	for _, e := range entries {
 		if e.promptIdx < 0 {

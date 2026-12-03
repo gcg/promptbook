@@ -127,39 +127,50 @@ func TestFilterAndSortKeys(t *testing.T) {
 	pDone.Status = model.StatusDone
 	pDone.UpdatedAt = now.Add(-20 * time.Minute)
 
-	st, loc := setupTestStore(t, pLow, pHigh, pDone)
+	due := now.Add(2 * time.Hour)
+	pHigh.Due = &due
+
+	planPending := model.NewPlan("pln001", "Pending plan", "body", "https://github.com/poltio/issues/issues/1", "claude", now.Add(-4*time.Hour))
+	planActive := model.NewPlan("pln002", "Active plan", "body", "", "claude", now.Add(-5*time.Hour))
+	planActive.Status = model.StatusActive
+
+	st, loc := setupTestStore(t, pLow, pHigh, pDone, planPending, planActive)
 	m := tui.NewModel(st, loc)
 	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 28})
 
-	// Initial filter: all (3 prompts)
-	if got := len(m.VisiblePrompts()); got != 3 {
-		t.Fatalf("filter all: expected 3 prompts, got %d", got)
+	// Initial filter: all (5 items)
+	if got := len(m.VisiblePrompts()); got != 5 {
+		t.Fatalf("filter all: expected 5 items, got %d", got)
 	}
-
-	// 'f' -> open (2 prompts)
+	// 'f' -> tasks (3 prompts)
+	m = updateModel(t, m, keyRune('f'))
+	if got := len(m.VisiblePrompts()); got != 3 {
+		t.Fatalf("filter tasks: expected 3 items, got %d", got)
+	}
+	// 'f' -> plans (2 plans)
 	m = updateModel(t, m, keyRune('f'))
 	if got := len(m.VisiblePrompts()); got != 2 {
-		t.Fatalf("filter open: expected 2 prompts, got %d", got)
+		t.Fatalf("filter plans: expected 2 items, got %d", got)
 	}
-
-	// 'f' -> agent (1 prompt: pHigh)
+	// 'f' -> open (4 unfinished: 2 open tasks + 1 pending plan + 1 active plan)
 	m = updateModel(t, m, keyRune('f'))
-	vis := m.VisiblePrompts()
-	if len(vis) != 1 || vis[0].ID != "hig001" {
-		t.Fatalf("filter agent: expected [hig001], got %+v", vis)
+	if got := len(m.VisiblePrompts()); got != 4 {
+		t.Fatalf("filter open: expected 4 items, got %d", got)
 	}
-
-	// 'f' -> priority (high priority: 1 prompt: pHigh)
+	// 'f' -> due (1 item: pHigh)
 	m = updateModel(t, m, keyRune('f'))
-	vis = m.VisiblePrompts()
-	if len(vis) != 1 || vis[0].ID != "hig001" {
-		t.Fatalf("filter priority: expected [hig001], got %+v", vis)
+	if vis := m.VisiblePrompts(); len(vis) != 1 || vis[0].ID != "hig001" {
+		t.Fatalf("filter due: expected [hig001], got %+v", vis)
 	}
-
-	// 'f' -> wraps back to all (3 prompts)
+	// 'f' -> completed (1 item: pDone)
 	m = updateModel(t, m, keyRune('f'))
-	if got := len(m.VisiblePrompts()); got != 3 {
-		t.Fatalf("filter wrap all: expected 3 prompts, got %d", got)
+	if vis := m.VisiblePrompts(); len(vis) != 1 || vis[0].ID != "don001" {
+		t.Fatalf("filter completed: expected [don001], got %+v", vis)
+	}
+	// 'f' -> wraps back to all (5 items)
+	m = updateModel(t, m, keyRune('f'))
+	if got := len(m.VisiblePrompts()); got != 5 {
+		t.Fatalf("filter wrap all: expected 5 items, got %d", got)
 	}
 
 	// Cycle sort with 's': default -> priority -> created -> updated -> default
@@ -640,5 +651,51 @@ func TestMouseWheelScrollsRightPaneLeftListAndFullViewer(t *testing.T) {
 	}
 	if !strings.Contains(stripANSI(m.View()), "BOTTOM_NOTE_MS") {
 		t.Fatalf("expected mouse wheel in full-screen viewer to scroll to BOTTOM_NOTE_MS, got:\n%s", stripANSI(m.View()))
+	}
+}
+
+func TestPlanIconAndConfirmedSpaceTransitions(t *testing.T) {
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	plan := model.NewPlan("pln01", "OAuth PKCE", "Plan details", "https://github.com/poltio/issues/issues/42", "claude", now)
+	st, loc := setupTestStore(t, plan)
+
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 28})
+	view := stripANSI(m.View())
+	if !strings.Contains(view, "\uf02d") {
+		t.Fatalf("expected Nerd Font book glyph \\uf02d in plan row, got:\n%s", view)
+	}
+	for _, diamond := range []string{"◇", "◈", "◆"} {
+		if strings.Contains(view, diamond) {
+			t.Fatalf("did not expect diamond glyph %q in view", diamond)
+		}
+	}
+
+	// Space on pending plan asks confirmation; 'n' cancels without writing.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeySpace})
+	if !strings.Contains(strings.ToLower(stripANSI(m.View())), "active manually") {
+		t.Fatalf("expected manual active confirmation prompt, got:\n%s", stripANSI(m.View()))
+	}
+	m = updateModel(t, m, keyRune('n'))
+	got, _ := st.Get("pln01")
+	if got.Status != model.StatusPending {
+		t.Fatalf("expected pending after cancel, got %q", got.Status)
+	}
+
+	// Space + 'y' moves pending -> active; second Space + 'y' moves active -> done.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeySpace})
+	m = updateModel(t, m, keyRune('y'))
+	got, _ = st.Get("pln01")
+	if got.Status != model.StatusActive || got.History[len(got.History)-1].Action != "activated" {
+		t.Fatalf("expected active/activated after confirm, got %+v", got)
+	}
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeySpace})
+	if !strings.Contains(strings.ToLower(stripANSI(m.View())), "done manually") {
+		t.Fatalf("expected manual done confirmation prompt, got:\n%s", stripANSI(m.View()))
+	}
+	m = updateModel(t, m, keyRune('y'))
+	got, _ = st.Get("pln01")
+	if got.Status != model.StatusDone || got.History[len(got.History)-1].Action != "completed" {
+		t.Fatalf("expected done/completed after second confirm, got %+v", got)
 	}
 }

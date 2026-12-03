@@ -18,22 +18,33 @@ const defaultWatchDebounce = 150 * time.Millisecond
 type PromptsChangedMsg struct{}
 
 // StartWatcher watches promptsDir and emits debounced PromptsChangedMsg values.
+func StartWatcher(promptsDir string, debounce time.Duration) (<-chan PromptsChangedMsg, func() error, error) {
+	return StartWatcherDirs([]string{promptsDir}, debounce)
+}
+
+// StartWatcherDirs watches all given directories and emits debounced PromptsChangedMsg values.
 // Calling the returned stop function closes the watcher, stops the background
 // goroutine, and closes the output channel.
-func StartWatcher(promptsDir string, debounce time.Duration) (<-chan PromptsChangedMsg, func() error, error) {
+func StartWatcherDirs(dirs []string, debounce time.Duration) (<-chan PromptsChangedMsg, func() error, error) {
 	if debounce <= 0 {
 		debounce = defaultWatchDebounce
-	}
-	if err := os.MkdirAll(promptsDir, 0o755); err != nil {
-		return nil, nil, err
 	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := w.Add(promptsDir); err != nil {
-		_ = w.Close()
-		return nil, nil, err
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			_ = w.Close()
+			return nil, nil, err
+		}
+		if err := w.Add(dir); err != nil {
+			_ = w.Close()
+			return nil, nil, err
+		}
 	}
 
 	ch := make(chan PromptsChangedMsg, 1)
@@ -113,28 +124,32 @@ func waitForWatch(ch <-chan PromptsChangedMsg) tea.Cmd {
 	}
 }
 
-// promptsDirSig returns a cheap metadata signature of all .md files in promptsDir
+// dirsSig returns a cheap metadata signature of all .md files across dirs
 // so PromptsChangedMsg can skip redundant reloads after a local TUI write.
-func promptsDirSig(promptsDir string) string {
-	entries, err := os.ReadDir(promptsDir)
-	if err != nil {
-		return ""
-	}
+func dirsSig(dirs ...string) string {
 	var b strings.Builder
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
-			continue
-		}
-		info, err := entry.Info()
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue
 		}
-		b.WriteString(entry.Name())
-		b.WriteByte(':')
-		b.WriteString(strconv.FormatInt(info.Size(), 10))
-		b.WriteByte(':')
-		b.WriteString(strconv.FormatInt(info.ModTime().UnixNano(), 10))
-		b.WriteByte('\n')
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+				continue
+			}
+			info, err := entry.Info()
+			if err != nil {
+				continue
+			}
+			b.WriteString(dir)
+			b.WriteByte('/')
+			b.WriteString(entry.Name())
+			b.WriteByte(':')
+			b.WriteString(strconv.FormatInt(info.Size(), 10))
+			b.WriteByte(':')
+			b.WriteString(strconv.FormatInt(info.ModTime().UnixNano(), 10))
+			b.WriteByte('\n')
+		}
 	}
 	if b.Len() == 0 {
 		return "empty"

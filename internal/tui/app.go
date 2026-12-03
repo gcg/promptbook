@@ -22,17 +22,22 @@ type FilterMode string
 type viewMode int
 
 const (
-	FilterAll      FilterMode = "all"
-	FilterOpen     FilterMode = "open"
-	FilterAgent    FilterMode = "agent"
-	FilterPriority FilterMode = "priority"
+	FilterAll       FilterMode = "all"
+	FilterTasks     FilterMode = "tasks"
+	FilterPlans     FilterMode = "plans"
+	FilterOpen      FilterMode = "open"
+	FilterDue       FilterMode = "due"
+	FilterCompleted FilterMode = "completed"
 )
+
+const planBookGlyph = "\uf02d"
 
 const (
 	modeList viewMode = iota
 	modeViewer
 	modeSearch
 	modeConfirmDelete
+	modeConfirmPlanStatus
 	modeHelp
 	modeEditor
 	modeOnboarding
@@ -40,7 +45,7 @@ const (
 )
 
 var (
-	filterCycle    = []FilterMode{FilterAll, FilterOpen, FilterAgent, FilterPriority}
+	filterCycle    = []FilterMode{FilterAll, FilterTasks, FilterPlans, FilterOpen, FilterDue, FilterCompleted}
 	sortCycle      = []model.SortMode{model.SortDefault, model.SortPriority, model.SortCreated, model.SortUpdated}
 	quickPrioCycle = []model.Priority{model.PriorityNormal, model.PriorityHigh, model.PriorityLow}
 )
@@ -54,6 +59,10 @@ type Model struct {
 	settings               SettingsModel
 	searchInput            textinput.Model
 	mode                   viewMode
+	confirmReturnMode      viewMode
+	confirmPlanNext        model.Status
+	confirmPlanAction      string
+	confirmPlanPrompt      string
 	filter                 FilterMode
 	sort                   model.SortMode
 	searchQuery, statusMsg string
@@ -136,7 +145,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case PromptsChangedMsg:
 		if m.store != nil && m.mode != modeOnboarding {
-			sig := promptsDirSig(m.store.PromptsDir())
+			sig := dirsSig(m.store.PromptsDir(), m.store.PlansDir())
 			if sig == "" || sig != m.lastDirSig {
 				m.reload()
 				if m.mode == modeEditor {
@@ -236,6 +245,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if strings.EqualFold(k, "y") || strings.EqualFold(k, "n") || k == "esc" {
 				m.mode = modeList
+			}
+		case modeConfirmPlanStatus:
+			if strings.EqualFold(k, "y") {
+				m.applyStatusChange(m.confirmPlanNext, m.confirmPlanAction)
+			}
+			if strings.EqualFold(k, "y") || strings.EqualFold(k, "n") || k == "esc" {
+				m.mode = m.confirmReturnMode
 			}
 		case modeHelp:
 			if k == "?" || k == "esc" || k == "q" || k == "enter" {
@@ -411,7 +427,7 @@ func (m *Model) startWatching() {
 	if m.store == nil || m.watchCh != nil {
 		return
 	}
-	ch, stop, err := StartWatcher(m.store.PromptsDir(), defaultWatchDebounce)
+	ch, stop, err := StartWatcherDirs([]string{m.store.PromptsDir(), m.store.PlansDir()}, defaultWatchDebounce)
 	if err != nil {
 		return
 	}
@@ -420,7 +436,7 @@ func (m *Model) startWatching() {
 
 func (m *Model) reload() {
 	if m.store != nil {
-		m.lastDirSig = promptsDirSig(m.store.PromptsDir())
+		m.lastDirSig = dirsSig(m.store.PromptsDir(), m.store.PlansDir())
 		var warns []error
 		if m.all, warns = m.store.List(); len(warns) > 0 {
 			m.statusMsg = fmt.Sprintf("%d prompt file warning(s)", len(warns))
@@ -436,10 +452,22 @@ func (m *Model) rebuildVisible() {
 	}
 	q, filtered := strings.ToLower(m.searchQuery), make([]model.Prompt, 0, len(m.all))
 	for _, p := range m.all {
-		if (m.filter == FilterAll || (m.filter == FilterOpen && p.Status == model.StatusOpen) ||
-			(m.filter == FilterAgent && strings.TrimSpace(p.Agent) != "") ||
-			(m.filter == FilterPriority && p.Priority == model.PriorityHigh)) &&
-			(q == "" || matchesSearch(p, q)) {
+		matchFilter := false
+		switch m.filter {
+		case FilterAll:
+			matchFilter = true
+		case FilterTasks:
+			matchFilter = !p.IsPlan()
+		case FilterPlans:
+			matchFilter = p.IsPlan()
+		case FilterOpen:
+			matchFilter = p.IsOpen()
+		case FilterDue:
+			matchFilter = p.Due != nil
+		case FilterCompleted:
+			matchFilter = p.IsDone()
+		}
+		if matchFilter && (q == "" || matchesSearch(p, q)) {
 			filtered = append(filtered, p)
 		}
 	}
@@ -459,10 +487,35 @@ func (m *Model) toggleDone() {
 	if p == nil || m.store == nil {
 		return
 	}
-	updated, nextStatus, action := *p, model.StatusDone, "completed"
-	if updated.Status == model.StatusDone {
+	if p.IsPlan() {
+		m.confirmReturnMode = m.mode
+		switch p.Status {
+		case model.StatusPending:
+			m.confirmPlanNext, m.confirmPlanAction = model.StatusActive, "activated"
+			m.confirmPlanPrompt = "Move plan to active manually? [y/N]"
+		case model.StatusDone:
+			m.confirmPlanNext, m.confirmPlanAction = model.StatusActive, "reopened"
+			m.confirmPlanPrompt = "Reopen plan to active manually? [y/N]"
+		default:
+			m.confirmPlanNext, m.confirmPlanAction = model.StatusDone, "completed"
+			m.confirmPlanPrompt = "Mark plan done manually? [y/N]"
+		}
+		m.mode = modeConfirmPlanStatus
+		return
+	}
+	nextStatus, action := model.StatusDone, "completed"
+	if p.IsDone() {
 		nextStatus, action = model.StatusOpen, "reopened"
 	}
+	m.applyStatusChange(nextStatus, action)
+}
+
+func (m *Model) applyStatusChange(nextStatus model.Status, action string) {
+	p := m.selectedPrompt()
+	if p == nil || m.store == nil {
+		return
+	}
+	updated := *p
 	updated.Status = nextStatus
 	updated.AppendHistory("user", action, "", time.Now().UTC())
 	if err := m.store.Save(&updated); err != nil {
@@ -602,6 +655,11 @@ func (m Model) View() string {
 		title, meta := m.previewTitle()
 		body = renderTitledPane(title, meta, m.viewer.vp.View(), m.width, paneH, true)
 	default:
+		if m.mode == modeConfirmPlanStatus && m.confirmReturnMode == modeViewer {
+			title, meta := m.previewTitle()
+			body = renderTitledPane(title, meta, m.viewer.vp.View(), m.width, paneH, true)
+			break
+		}
 		done, total := m.progressCounts()
 		prog := renderProgressBar(done, total)
 		if m.IsSplitPane() {
@@ -648,17 +706,18 @@ func (m Model) renderList(width, height int) string {
 		label     string
 	}
 	entries, cursorLine := make([]listEntry, 0, len(m.visible)+4), 0
-	var lastSection model.Status
+	var lastDone bool
 	for i, p := range m.visible {
-		if i == 0 || p.Status != lastSection {
+		isDone := p.IsDone()
+		if i == 0 || isDone != lastDone {
 			if i > 0 {
 				entries = append(entries, listEntry{promptIdx: -1})
 			}
 			label := fmt.Sprintf("OPEN (%d)", openCount)
-			if p.Status == model.StatusDone {
+			if isDone {
 				label = fmt.Sprintf("COMPLETED (%d)", doneCount)
 			}
-			entries, lastSection = append(entries, listEntry{promptIdx: -1, label: label}), p.Status
+			entries, lastDone = append(entries, listEntry{promptIdx: -1, label: label}), isDone
 		}
 		if i == m.cursor {
 			cursorLine = len(entries)
@@ -692,7 +751,16 @@ func (m Model) renderRow(p model.Prompt, selected bool, width int, now time.Time
 		selMark = styleAccent.Render("▎")
 	}
 	statusGlyph := styleMuted.Render("○")
-	if p.Status == model.StatusDone {
+	if p.IsPlan() {
+		switch p.Status {
+		case model.StatusActive:
+			statusGlyph = styleAccent.Render(planBookGlyph)
+		case model.StatusDone:
+			statusGlyph = styleSuccess.Render(planBookGlyph)
+		default:
+			statusGlyph = styleMuted.Render(planBookGlyph)
+		}
+	} else if p.IsDone() {
 		statusGlyph = styleSuccess.Render("✓")
 	}
 	dot := priorityDot(p.Priority)
@@ -766,6 +834,8 @@ func (m Model) renderFooter() string {
 		if p := m.selectedPrompt(); p != nil {
 			return " " + styleDanger.Render(fmt.Sprintf("Delete %q? [y/N]", p.Title))
 		}
+	case modeConfirmPlanStatus:
+		return " " + styleWarn.Render(m.confirmPlanPrompt)
 	case modeOnboarding:
 		return " " + strings.Join([]string{hintPair("j/k", "select"), hintPair("␣", "toggle"), hintPair("enter", "init"), hintPair("q", "quit")}, "  ")
 	case modeEditor:

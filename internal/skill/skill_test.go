@@ -59,3 +59,18 @@ func TestSkillInstallUnknownTarget(t *testing.T) {
 		t.Fatalf("expected error for unknown target")
 	}
 }
+
+func TestSkillContentIncludesPlanningWorkflow(t *testing.T) {
+	content := Content()
+	for _, want := range []string{
+		"promptbook plan config",
+		"promptbook plan add",
+		"promptbook plan start",
+		"promptbook plan update",
+		"agent-plan",
+	} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("embedded SKILL.md missing %q", want)
+		}
+	}
+}

@@ -16,20 +16,21 @@ import (
 )
 
 type listFilter struct {
-	status, priority string
-	dueOnly, dueNow  bool
+	status, priority, kind string
+	dueOnly, dueNow        bool
 }
 
 func (a *app) newListCmd() *cobra.Command {
 	var f listFilter
 	cmd := &cobra.Command{
-		Use: "list", Short: "List prompts in the current workspace", Args: cobra.NoArgs,
+		Use: "list", Short: "List prompts and plans in the current workspace", Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error { return a.runList(f) },
 	}
-	cmd.Flags().StringVar(&f.status, "status", "open", "filter by status (open|done|all)")
+	cmd.Flags().StringVar(&f.status, "status", "open", "filter by status (open|pending|active|done|all)")
+	cmd.Flags().StringVar(&f.kind, "kind", "all", "filter by kind (all|prompt|plan)")
 	cmd.Flags().StringVar(&f.priority, "priority", "", "filter by priority (high|normal|low)")
-	cmd.Flags().BoolVar(&f.dueOnly, "due-only", false, "only prompts with a due date")
-	cmd.Flags().BoolVar(&f.dueNow, "due-now", false, "only prompts due now or overdue")
+	cmd.Flags().BoolVar(&f.dueOnly, "due-only", false, "only items with a due date")
+	cmd.Flags().BoolVar(&f.dueNow, "due-now", false, "only items due now or overdue")
 	return cmd
 }
 
@@ -38,8 +39,17 @@ func (a *app) runList(f listFilter) error {
 	if statusFilter == "" {
 		statusFilter = "open"
 	}
-	if statusFilter != "open" && statusFilter != "done" && statusFilter != "all" {
-		return fmt.Errorf("invalid status %q (expected open, done, or all)", f.status)
+	switch statusFilter {
+	case "open", "pending", "active", "done", "all":
+	default:
+		return fmt.Errorf("invalid status %q (expected open, pending, active, done, or all)", f.status)
+	}
+	kindFilter := strings.ToLower(strings.TrimSpace(f.kind))
+	if kindFilter == "" {
+		kindFilter = "all"
+	}
+	if kindFilter != "all" && kindFilter != "prompt" && kindFilter != "plan" {
+		return fmt.Errorf("invalid kind %q (expected all, prompt, or plan)", f.kind)
 	}
 	var priorityFilter model.Priority
 	if strings.TrimSpace(f.priority) != "" {
@@ -74,7 +84,11 @@ func (a *app) runList(f listFilter) error {
 		if pPriority == "" {
 			pPriority = model.PriorityNormal
 		}
-		if (statusFilter != "all" && string(p.Status) != statusFilter) ||
+		statusMatch := statusFilter == "all" ||
+			(statusFilter == "open" && p.IsOpen()) ||
+			string(p.Status) == statusFilter
+		kindMatch := kindFilter == "all" || string(p.EffectiveKind()) == kindFilter
+		if !statusMatch || !kindMatch ||
 			!p.MatchesAgent(a.agentFlag) ||
 			(priorityFilter != "" && pPriority != priorityFilter) ||
 			(f.dueOnly && p.Due == nil) ||
@@ -171,7 +185,11 @@ func (a *app) newStatusCmd(use, short, action string, targetStatus model.Status)
 			if err != nil {
 				return err
 			}
-			p.Status = targetStatus
+			nextStatus := targetStatus
+			if targetStatus == model.StatusOpen && p.IsPlan() {
+				nextStatus = model.StatusActive
+			}
+			p.Status = nextStatus
 			p.AppendHistory(a.resolveActor(actorFlag), action, note, time.Now())
 			if err := s.Save(&p); err != nil {
 				return err

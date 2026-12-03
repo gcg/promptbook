@@ -468,6 +468,31 @@ pre {
   color: var(--ink-secondary);
 }
 
+.pill-issue {
+  background: rgba(63, 185, 80, 0.16);
+  color: #56d364;
+}
+
+.pill-issue[hidden] {
+  display: none;
+}
+
+.skill-highlights {
+  margin: 12px 0 14px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.skill-highlights li + li {
+  margin-top: 4px;
+}
+
+.skill-highlights strong {
+  color: var(--ink-primary);
+}
+
 .preview-steps {
   margin: 0 0 14px;
   padding-left: 18px;

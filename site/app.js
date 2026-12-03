@@ -32,6 +32,7 @@
       title: "Audit rate-limit headers",
       agent: "@human",
       status: "open",
+      issue: "",
       steps: [
         "Verify Retry-After header propagation on 429",
         "Document backoff behavior in README.md",
@@ -39,6 +40,21 @@
       ],
       activity: [
         { time: "11:20", actor: "@user", text: "created unassigned prompt" }
+      ]
+    },
+    oauthplan: {
+      title: "Plan: Add OAuth PKCE flow",
+      agent: "@claude",
+      status: "active",
+      issue: "issue #42 · open",
+      steps: [
+        "Generate S256 code verifier & challenge in auth client",
+        "Mirror plan status updates to GitHub issue #42",
+        "Verify callback state validation with table-driven tests"
+      ],
+      activity: [
+        { time: "10:05", actor: "@claude", text: "created plan linked to #42" },
+        { time: "10:12", actor: "@claude", text: "activated — implementing PKCE verifier" }
       ]
     }
   };
@@ -85,6 +101,7 @@
   const titleEl = document.getElementById("preview-title");
   const agentEl = document.getElementById("preview-agent");
   const statusEl = document.getElementById("preview-status");
+  const issueEl = document.getElementById("preview-issue");
   const stepsEl = document.getElementById("preview-steps");
   const activityEl = document.getElementById("preview-activity");
 
@@ -109,6 +126,15 @@
     titleEl.textContent = data.title;
     agentEl.textContent = data.agent;
     statusEl.textContent = data.status;
+    if (issueEl) {
+      if (data.issue) {
+        issueEl.textContent = data.issue;
+        issueEl.hidden = false;
+      } else {
+        issueEl.textContent = "";
+        issueEl.hidden = true;
+      }
+    }
 
     stepsEl.textContent = "";
     data.steps.forEach((step) => {

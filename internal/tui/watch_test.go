@@ -231,3 +231,96 @@ func TestStartWatcherDirsWatchesPlansDir(t *testing.T) {
 		t.Fatalf("timed out waiting for PromptsChangedMsg after plan write")
 	}
 }
+
+func TestWatcherRecoversAfterDirRemovedAndRecreated(t *testing.T) {
+	st, _ := setupTestStore(t)
+	ch, stop, err := tui.StartWatcherDirsWithPoll([]string{st.PromptsDir(), st.PlansDir()}, 25*time.Millisecond, 80*time.Millisecond)
+	if err != nil {
+		t.Fatalf("StartWatcherDirsWithPoll: %v", err)
+	}
+	defer func() { _ = stop() }()
+
+	// Simulate git merge/checkout removing the prompts directory completely.
+	if err := os.RemoveAll(st.PromptsDir()); err != nil {
+		t.Fatalf("RemoveAll(prompts): %v", err)
+	}
+	select {
+	case _, ok := <-ch:
+		if !ok {
+			t.Fatalf("watcher channel closed unexpectedly after dir removal")
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for PromptsChangedMsg after dir removal")
+	}
+
+	// Recreate prompts directory (new inode) and write a prompt file.
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	p := model.NewPrompt("mrg001", "After merge", "Restored by git merge", "user", now)
+	if err := st.Save(&p); err != nil {
+		t.Fatalf("st.Save after recreate: %v", err)
+	}
+	select {
+	case _, ok := <-ch:
+		if !ok {
+			t.Fatalf("watcher channel closed unexpectedly after recreate")
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for PromptsChangedMsg after dir recreate")
+	}
+
+	// Subsequent writes to the recreated directory must also be detected.
+	p2 := model.NewPrompt("mrg002", "Second after merge", "Follow-up", "user", now.Add(time.Minute))
+	if err := st.Save(&p2); err != nil {
+		t.Fatalf("st.Save second: %v", err)
+	}
+	select {
+	case _, ok := <-ch:
+		if !ok {
+			t.Fatalf("watcher channel closed unexpectedly on second write")
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for PromptsChangedMsg on second write after recreate")
+	}
+}
+
+func TestManualRefreshKeyReloadsFromDisk(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	first := model.NewPrompt("ref001", "Initial", "Body 1", "user", now)
+	st, loc := setupTestStore(t, first)
+
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 28})
+	if got := len(m.VisiblePrompts()); got != 1 {
+		t.Fatalf("expected 1 initial prompt, got %d", got)
+	}
+
+	// Write a second prompt externally without sending PromptsChangedMsg.
+	second := model.NewPrompt("ref002", "Added on branch", "Body 2", "agy", now.Add(time.Minute))
+	if err := st.Save(&second); err != nil {
+		t.Fatalf("st.Save: %v", err)
+	}
+
+	// Pressing 'r' in list view reloads immediately and shows confirmation.
+	m = updateModel(t, m, keyRune('r'))
+	if got := len(m.VisiblePrompts()); got != 2 {
+		t.Fatalf("expected 2 prompts after pressing 'r', got %d", got)
+	}
+	if view := stripANSI(m.View()); !strings.Contains(view, "Refreshed") {
+		t.Fatalf("expected Refreshed toast after pressing 'r', got:\n%s", view)
+	}
+
+	// Open viewer and update the selected prompt externally, then press 'r' in viewer.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if !m.InViewer() {
+		t.Fatalf("expected viewer mode after enter")
+	}
+	updated := first
+	updated.Body = "Updated body after git pull"
+	if err := st.Save(&updated); err != nil {
+		t.Fatalf("st.Save updated: %v", err)
+	}
+	m = updateModel(t, m, keyRune('r'))
+	if view := stripANSI(m.View()); !strings.Contains(view, "Updated body after git pull") {
+		t.Fatalf("expected viewer to reflect refreshed body, got:\n%s", view)
+	}
+}

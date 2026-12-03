@@ -12,7 +12,10 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-const defaultWatchDebounce = 150 * time.Millisecond
+const (
+	defaultWatchDebounce = 100 * time.Millisecond
+	defaultWatchPoll     = 1 * time.Second
+)
 
 // PromptsChangedMsg signals that files in the prompts directory changed on disk.
 type PromptsChangedMsg struct{}
@@ -23,9 +26,16 @@ func StartWatcher(promptsDir string, debounce time.Duration) (<-chan PromptsChan
 }
 
 // StartWatcherDirs watches all given directories and emits debounced PromptsChangedMsg values.
+// It also watches parent directories and periodically re-checks directory signatures and inodes
+// so git branch switches or merges that replace directories never leave the watcher stale.
 // Calling the returned stop function closes the watcher, stops the background
 // goroutine, and closes the output channel.
 func StartWatcherDirs(dirs []string, debounce time.Duration) (<-chan PromptsChangedMsg, func() error, error) {
+	return StartWatcherDirsWithPoll(dirs, debounce, defaultWatchPoll)
+}
+
+// StartWatcherDirsWithPoll is like StartWatcherDirs with an explicit fallback poll interval.
+func StartWatcherDirsWithPoll(dirs []string, debounce, poll time.Duration) (<-chan PromptsChangedMsg, func() error, error) {
 	if debounce <= 0 {
 		debounce = defaultWatchDebounce
 	}
@@ -33,18 +43,83 @@ func StartWatcherDirs(dirs []string, debounce time.Duration) (<-chan PromptsChan
 	if err != nil {
 		return nil, nil, err
 	}
+
+	var cleanDirs []string
+	targetSet := make(map[string]struct{}, len(dirs))
+	var parentDirs []string
+	parentSet := make(map[string]struct{}, len(dirs))
+
 	for _, dir := range dirs {
 		if dir == "" {
 			continue
 		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		clean := filepath.Clean(dir)
+		if _, dup := targetSet[clean]; dup {
+			continue
+		}
+		if err := os.MkdirAll(clean, 0o755); err != nil {
 			_ = w.Close()
 			return nil, nil, err
 		}
-		if err := w.Add(dir); err != nil {
-			_ = w.Close()
-			return nil, nil, err
+		targetSet[clean] = struct{}{}
+		cleanDirs = append(cleanDirs, clean)
+		parent := filepath.Dir(clean)
+		if parent != "" && parent != clean {
+			if _, ok := parentSet[parent]; !ok {
+				parentSet[parent] = struct{}{}
+				parentDirs = append(parentDirs, parent)
+			}
 		}
+	}
+
+	watchedInfo := make(map[string]os.FileInfo, len(cleanDirs)+len(parentDirs))
+	syncWatches := func(requireTargets bool) error {
+		for _, p := range parentDirs {
+			info, err := os.Stat(p)
+			if err != nil || !info.IsDir() {
+				if _, ok := watchedInfo[p]; ok {
+					_ = w.Remove(p)
+					delete(watchedInfo, p)
+				}
+				continue
+			}
+			if prev, ok := watchedInfo[p]; !ok || !os.SameFile(prev, info) {
+				if ok {
+					_ = w.Remove(p)
+				}
+				if err := w.Add(p); err == nil {
+					watchedInfo[p] = info
+				}
+			}
+		}
+		for _, d := range cleanDirs {
+			info, err := os.Stat(d)
+			if err != nil || !info.IsDir() {
+				if _, ok := watchedInfo[d]; ok {
+					_ = w.Remove(d)
+					delete(watchedInfo, d)
+				}
+				continue
+			}
+			if prev, ok := watchedInfo[d]; !ok || !os.SameFile(prev, info) {
+				if ok {
+					_ = w.Remove(d)
+				}
+				if err := w.Add(d); err != nil {
+					if requireTargets {
+						return err
+					}
+					continue
+				}
+				watchedInfo[d] = info
+			}
+		}
+		return nil
+	}
+
+	if err := syncWatches(true); err != nil {
+		_ = w.Close()
+		return nil, nil, err
 	}
 
 	ch := make(chan PromptsChangedMsg, 1)
@@ -63,6 +138,29 @@ func StartWatcherDirs(dirs []string, debounce time.Duration) (<-chan PromptsChan
 			}
 		}()
 
+		var pollC <-chan time.Time
+		if poll > 0 {
+			ticker := time.NewTicker(poll)
+			defer ticker.Stop()
+			pollC = ticker.C
+		}
+
+		lastSig := dirsSig(cleanDirs...)
+		scheduleEmit := func() {
+			if timer == nil {
+				timer = time.NewTimer(debounce)
+				timerC = timer.C
+			} else {
+				timer.Reset(debounce)
+			}
+		}
+		emit := func() {
+			select {
+			case ch <- PromptsChangedMsg{}:
+			default:
+			}
+		}
+
 		for {
 			select {
 			case <-stop:
@@ -74,16 +172,17 @@ func StartWatcherDirs(dirs []string, debounce time.Duration) (<-chan PromptsChan
 				if ev.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) == 0 {
 					continue
 				}
-				base := filepath.Base(ev.Name)
+				cleanName := filepath.Clean(ev.Name)
+				if _, isTargetDir := targetSet[cleanName]; isTargetDir {
+					_ = syncWatches(false)
+					scheduleEmit()
+					continue
+				}
+				base := filepath.Base(cleanName)
 				if !strings.HasSuffix(base, ".md") || strings.HasPrefix(base, ".tmp-") {
 					continue
 				}
-				if timer == nil {
-					timer = time.NewTimer(debounce)
-					timerC = timer.C
-				} else {
-					timer.Reset(debounce)
-				}
+				scheduleEmit()
 			case _, ok := <-w.Errors:
 				if !ok {
 					return
@@ -91,9 +190,15 @@ func StartWatcherDirs(dirs []string, debounce time.Duration) (<-chan PromptsChan
 			case <-timerC:
 				timer = nil
 				timerC = nil
-				select {
-				case ch <- PromptsChangedMsg{}:
-				default:
+				_ = syncWatches(false)
+				lastSig = dirsSig(cleanDirs...)
+				emit()
+			case <-pollC:
+				_ = syncWatches(false)
+				sig := dirsSig(cleanDirs...)
+				if sig != lastSig {
+					lastSig = sig
+					emit()
 				}
 			}
 		}

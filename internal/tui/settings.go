@@ -22,6 +22,7 @@ type SettingsModel struct {
 
 func NewSettingsModel(st *store.Store) SettingsModel {
 	ti := textinput.New()
+	applyNativeTextInputStyles(&ti)
 	ti.Placeholder, ti.CharLimit, ti.Width = "(current repo, e.g. poltio/issues)", 128, 36
 	s := SettingsModel{store: st, cfg: store.DefaultConfig(), issueRepo: ti, width: 80, height: 24}
 	if st != nil {

@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/gcg/promptbook/internal/model"
+	"github.com/muesli/termenv"
 )
 
 func TestMarkdownUsesNativeANSIPalette(t *testing.T) {
@@ -55,5 +57,52 @@ func TestMarkdownUsesNativeANSIPalette(t *testing.T) {
 	r2 := getMarkdownRenderer(60)
 	if r1 == nil || r1 != r2 {
 		t.Fatalf("expected getMarkdownRenderer(60) to return cached renderer instance")
+	}
+}
+
+func TestEditorUsesNativeANSIPaletteWithoutBackgroundFill(t *testing.T) {
+	origProfile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	t.Cleanup(func() { lipgloss.SetColorProfile(origProfile) })
+
+	origDark := lipgloss.HasDarkBackground()
+	t.Cleanup(func() { lipgloss.SetHasDarkBackground(origDark) })
+
+	renderFor := func(dark bool, typed bool) string {
+		lipgloss.SetHasDarkBackground(dark)
+		ed := NewEditorModel(nil, 90, 24)
+		// Tab 4 times: Title -> Priority -> Agent -> Due -> Body.
+		for range 4 {
+			ed.Update(tea.KeyMsg{Type: tea.KeyTab})
+		}
+		if typed {
+			for _, r := range "# Heading\nBody text with `code`" {
+				if r == '\n' {
+					ed.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				} else {
+					ed.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+				}
+			}
+		}
+		return ed.View()
+	}
+
+	// Neither empty body nor typed body should emit explicit background fills (e.g. ANSI 40 black)
+	// or 256-color/truecolor escapes, on either dark or light terminal detection.
+	forbidden := []string{"\x1b[40m", ";40m", "\x1b[48;5;", "\x1b[48;2;", "\x1b[38;5;", "\x1b[38;2;"}
+	for _, typed := range []bool{false, true} {
+		darkView := renderFor(true, typed)
+		lightView := renderFor(false, typed)
+		if !strings.Contains(darkView, "\x1b[") {
+			t.Fatalf("expected ANSI escape sequences in rendered editor view (typed=%v)", typed)
+		}
+		if darkView != lightView {
+			t.Fatalf("expected identical native ANSI editor output regardless of HasDarkBackground (typed=%v)", typed)
+		}
+		for _, seq := range forbidden {
+			if strings.Contains(darkView, seq) {
+				t.Fatalf("editor view (typed=%v) must not emit %q, got:\n%q", typed, seq, darkView)
+			}
+		}
 	}
 }

@@ -42,6 +42,10 @@ type EditorModel struct {
 
 func NewEditorModel(p *model.Prompt, width, height int) EditorModel {
 	title, agent, due, body := textinput.New(), textinput.New(), textinput.New(), textarea.New()
+	applyNativeTextInputStyles(&title)
+	applyNativeTextInputStyles(&agent)
+	applyNativeTextInputStyles(&due)
+	applyNativeTextareaStyles(&body)
 	title.Placeholder, title.CharLimit = "Prompt title", 200
 	agent.Placeholder, agent.CharLimit = "any (type or ↓)", 64
 	agent.ShowSuggestions = true

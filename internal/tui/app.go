@@ -116,6 +116,7 @@ func Run(loc store.Location) error {
 
 func NewModel(st *store.Store, loc store.Location) Model {
 	ti := textinput.New()
+	applyNativeTextInputStyles(&ti)
 	ti.Placeholder, ti.CharLimit = "search prompts...", 128
 	m := Model{
 		store:       st,

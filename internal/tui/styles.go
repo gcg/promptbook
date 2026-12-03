@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/textinput"
 	glamouransi "github.com/charmbracelet/glamour/ansi"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/gcg/promptbook/internal/model"
@@ -195,6 +197,39 @@ var defaultMarkdownStyle = glamouransi.StyleConfig{
 }
 
 func markdownStyleConfig() glamouransi.StyleConfig { return defaultMarkdownStyle }
+
+// applyNativeTextInputStyles replaces bubbles' hardcoded 256-color defaults
+// with terminal-native ANSI 0-15 styles so inputs adapt cleanly to light and dark themes.
+func applyNativeTextInputStyles(ti *textinput.Model) {
+	ti.PlaceholderStyle = styleMuted
+	ti.CompletionStyle = styleMuted
+}
+
+// applyNativeTextareaStyles removes bubbles' hardcoded cursor-line background
+// (which renders black on light terminals when OSC 11 detection defaults to dark)
+// and replaces 256-color defaults with terminal-native ANSI 0-15 styles.
+func applyNativeTextareaStyles(ta *textarea.Model) {
+	ta.FocusedStyle = textarea.Style{
+		Base:             lipgloss.NewStyle(),
+		CursorLine:       lipgloss.NewStyle(),
+		CursorLineNumber: styleMuted,
+		EndOfBuffer:      lipgloss.NewStyle(),
+		LineNumber:       styleMuted,
+		Placeholder:      styleMuted,
+		Prompt:           styleBorderFocused,
+		Text:             lipgloss.NewStyle(),
+	}
+	ta.BlurredStyle = textarea.Style{
+		Base:             lipgloss.NewStyle(),
+		CursorLine:       lipgloss.NewStyle(),
+		CursorLineNumber: styleMuted,
+		EndOfBuffer:      lipgloss.NewStyle(),
+		LineNumber:       styleMuted,
+		Placeholder:      styleMuted,
+		Prompt:           styleMuted,
+		Text:             lipgloss.NewStyle(),
+	}
+}
 
 func priorityDot(p model.Priority) string {
 	switch p {

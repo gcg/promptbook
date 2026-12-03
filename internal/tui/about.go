@@ -202,7 +202,8 @@ func renderAboutPopup(version, latest string, loading bool, fetchErr string, wid
 
 	lines := []string{
 		" " + styleAccent.Render("promptbook"),
-		" " + styleMuted.Render("Local Markdown-first prompt notebook"),
+		" " + styleMuted.Render("Your shared markdown database & TUI"),
+		" " + styleMuted.Render("for agentic plans and tasks"),
 		"",
 		row("Version", styleRowSelected.Render(ver)),
 		row("Latest", latestVal),

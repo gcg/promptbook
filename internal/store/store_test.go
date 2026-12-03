@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -206,5 +207,62 @@ func TestStoreFindByIDFastPathAndHandRenamedFallback(t *testing.T) {
 	gotRen, err := s.Get("ren999")
 	if err != nil || gotRen.Title != "Renamed prompt" {
 		t.Fatalf("Get(ren999) = (%+v, %v), want Renamed prompt", gotRen, err)
+	}
+}
+
+func TestStorePlansLifecycleAndDirectoryInference(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ".promptbook")
+	s, err := Init(dir, true)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	plan := model.NewPlan("", "OAuth PKCE", "Plan body", "https://github.com/poltio/issues/issues/7", "claude", now)
+	if err := s.Save(&plan); err != nil {
+		t.Fatalf("Save plan: %v", err)
+	}
+	entries, err := os.ReadDir(s.PlansDir())
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("expected 1 file in plans/, got %d (err=%v)", len(entries), err)
+	}
+	if !strings.HasPrefix(entries[0].Name(), "2026-12-03-"+plan.ID+"-") {
+		t.Fatalf("unexpected plan filename: %s", entries[0].Name())
+	}
+
+	// Hand-written plan in plans/ omitting kind: must infer KindPlan.
+	raw := "---\nid: hand01\ntitle: Manual Plan\nstatus: pending\ncreated_at: 2026-12-03T09:00:00Z\nupdated_at: 2026-12-03T09:00:00Z\n---\n\nDetails\n"
+	if err := os.WriteFile(filepath.Join(s.PlansDir(), "2026-12-03-hand01-manual-plan.md"), []byte(raw), 0o644); err != nil {
+		t.Fatalf("write manual plan: %v", err)
+	}
+	got, err := s.Get("hand01")
+	if err != nil || got.Kind != model.KindPlan {
+		t.Fatalf("expected inferred KindPlan, got %+v (err=%v)", got, err)
+	}
+	all, warns := s.List()
+	if len(warns) != 0 || len(all) != 2 {
+		t.Fatalf("expected 2 items, 0 warns; got %d, %v", len(all), warns)
+	}
+	if err := s.Delete(plan.ID); err != nil {
+		t.Fatalf("Delete(plan): %v", err)
+	}
+	if _, err := s.Get(plan.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after delete, got %v", err)
+	}
+}
+
+func TestConfigIssueRepoRoundTripAndLegacy(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ".promptbook")
+	s, _ := Init(dir, true)
+	cfg, err := s.LoadConfig()
+	if err != nil || cfg.IssueRepo != "" {
+		t.Fatalf("expected empty IssueRepo default, got %q (err=%v)", cfg.IssueRepo, err)
+	}
+	cfg.IssueRepo = "poltio/issues"
+	if err := s.SaveConfig(cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+	loaded, err := s.LoadConfig()
+	if err != nil || loaded.IssueRepo != "poltio/issues" {
+		t.Fatalf("expected poltio/issues, got %q (err=%v)", loaded.IssueRepo, err)
 	}
 }

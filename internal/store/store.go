@@ -42,30 +42,39 @@ func Init(storeDir string, gitIgnore bool) (*Store, error) {
 }
 
 func (s *Store) PromptsDir() string { return filepath.Join(s.dir, "prompts") }
+func (s *Store) PlansDir() string   { return filepath.Join(s.dir, "plans") }
 
 func (s *Store) List() ([]model.Prompt, []error) {
-	entries, err := os.ReadDir(s.PromptsDir())
+	prompts, warns := listDir(s.PromptsDir(), model.KindPrompt)
+	plans, planWarns := listDir(s.PlansDir(), model.KindPlan)
+	prompts = append(prompts, plans...)
+	warns = append(warns, planWarns...)
+	return prompts, warns
+}
+
+func listDir(dir string, defaultKind model.Kind) ([]model.Prompt, []error) {
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, []error{fmt.Errorf("read prompts dir: %w", err)}
+		return nil, []error{fmt.Errorf("read %s dir: %w", filepath.Base(dir), err)}
 	}
 
-	var prompts []model.Prompt
+	var items []model.Prompt
 	var warns []error
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
 			continue
 		}
-		p, err := readPromptFile(filepath.Join(s.PromptsDir(), entry.Name()))
+		p, err := readPromptFile(filepath.Join(dir, entry.Name()), defaultKind)
 		if err != nil {
 			warns = append(warns, fmt.Errorf("%s: %w", entry.Name(), err))
 			continue
 		}
-		prompts = append(prompts, p)
+		items = append(items, p)
 	}
-	return prompts, warns
+	return items, warns
 }
 
 func (s *Store) Get(id string) (model.Prompt, error) {
@@ -74,8 +83,12 @@ func (s *Store) Get(id string) (model.Prompt, error) {
 }
 
 func (s *Store) Save(p *model.Prompt) error {
-	if err := os.MkdirAll(s.PromptsDir(), 0o755); err != nil {
-		return fmt.Errorf("create prompts dir: %w", err)
+	targetDir := s.PromptsDir()
+	if p.IsPlan() {
+		targetDir = s.PlansDir()
+	}
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		return fmt.Errorf("create %s dir: %w", filepath.Base(targetDir), err)
 	}
 	isNew := p.ID == ""
 	if isNew {
@@ -99,8 +112,12 @@ func (s *Store) Save(p *model.Prompt) error {
 		if ts.IsZero() {
 			ts = time.Now()
 		}
-		filename := fmt.Sprintf("%s-%s-%s.md", ts.Format("20060102"), p.ID, slugify(p.Title))
-		targetPath = filepath.Join(s.PromptsDir(), filename)
+		dateFmt := "20060102"
+		if p.IsPlan() {
+			dateFmt = "2006-01-02"
+		}
+		filename := fmt.Sprintf("%s-%s-%s.md", ts.Format(dateFmt), p.ID, slugify(p.Title))
+		targetPath = filepath.Join(targetDir, filename)
 	}
 
 	data, err := model.MarshalPrompt(*p)
@@ -111,7 +128,15 @@ func (s *Store) Save(p *model.Prompt) error {
 }
 
 func (s *Store) generateUniqueID(n int) (string, error) {
-	entries, _ := os.ReadDir(s.PromptsDir())
+	var names []string
+	for _, dir := range []string{s.PromptsDir(), s.PlansDir()} {
+		entries, _ := os.ReadDir(dir)
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				names = append(names, strings.ToLower(entry.Name()))
+			}
+		}
+	}
 	for range 8 {
 		id, err := generateID(n)
 		if err != nil {
@@ -119,8 +144,8 @@ func (s *Store) generateUniqueID(n int) (string, error) {
 		}
 		needle := "-" + id + "-"
 		collision := false
-		for _, entry := range entries {
-			if !entry.IsDir() && strings.Contains(strings.ToLower(entry.Name()), needle) {
+		for _, name := range names {
+			if strings.Contains(name, needle) {
 				collision = true
 				break
 			}
@@ -144,37 +169,51 @@ func (s *Store) Delete(id string) error {
 }
 
 func (s *Store) findByID(id string) (string, model.Prompt, error) {
-	entries, err := os.ReadDir(s.PromptsDir())
-	if errors.Is(err, os.ErrNotExist) {
-		return "", model.Prompt{}, fmt.Errorf("%w: %s", ErrNotFound, id)
+	type dirSpec struct {
+		path string
+		kind model.Kind
 	}
-	if err != nil {
-		return "", model.Prompt{}, fmt.Errorf("read prompts dir: %w", err)
+	dirs := []dirSpec{
+		{path: s.PromptsDir(), kind: model.KindPrompt},
+		{path: s.PlansDir(), kind: model.KindPlan},
 	}
 	needle := "-" + strings.ToLower(id) + "-"
-	var fallback []string
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
-			continue
-		}
-		path := filepath.Join(s.PromptsDir(), entry.Name())
-		if strings.Contains(strings.ToLower(entry.Name()), needle) {
-			if p, err := readPromptFile(path); err == nil && strings.EqualFold(p.ID, id) {
-				return path, p, nil
-			}
-			continue
-		}
-		fallback = append(fallback, path)
+	type fallbackEntry struct {
+		path string
+		kind model.Kind
 	}
-	for _, path := range fallback {
-		if p, err := readPromptFile(path); err == nil && strings.EqualFold(p.ID, id) {
-			return path, p, nil
+	var fallback []fallbackEntry
+	for _, d := range dirs {
+		entries, err := os.ReadDir(d.path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", model.Prompt{}, fmt.Errorf("read %s dir: %w", filepath.Base(d.path), err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".md") {
+				continue
+			}
+			path := filepath.Join(d.path, entry.Name())
+			if strings.Contains(strings.ToLower(entry.Name()), needle) {
+				if p, err := readPromptFile(path, d.kind); err == nil && strings.EqualFold(p.ID, id) {
+					return path, p, nil
+				}
+				continue
+			}
+			fallback = append(fallback, fallbackEntry{path: path, kind: d.kind})
+		}
+	}
+	for _, f := range fallback {
+		if p, err := readPromptFile(f.path, f.kind); err == nil && strings.EqualFold(p.ID, id) {
+			return f.path, p, nil
 		}
 	}
 	return "", model.Prompt{}, fmt.Errorf("%w: %s", ErrNotFound, id)
 }
 
-func readPromptFile(path string) (model.Prompt, error) {
+func readPromptFile(path string, defaultKind model.Kind) (model.Prompt, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return model.Prompt{}, err
@@ -185,6 +224,9 @@ func readPromptFile(path string) (model.Prompt, error) {
 	}
 	if p.ID == "" {
 		return model.Prompt{}, errors.New("missing prompt id")
+	}
+	if defaultKind == model.KindPlan {
+		p.Kind = model.KindPlan
 	}
 	return p, nil
 }

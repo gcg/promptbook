@@ -71,10 +71,17 @@ func writePromptMarkdown(w io.Writer, p model.Prompt) error {
 	if agent == "" {
 		agent = "unassigned"
 	}
-	meta := []string{"status: " + string(p.Status), "priority: " + string(p.Priority), "agent: " + agent}
+	meta := make([]string, 0, 6)
+	if p.IsPlan() {
+		meta = append(meta, "kind: plan")
+	}
+	meta = append(meta, "status: "+string(p.Status), "priority: "+string(p.Priority), "agent: "+agent)
+	if p.Issue != "" {
+		meta = append(meta, "issue: "+p.Issue)
+	}
 	if p.Due != nil {
 		dueStr := "due: " + p.Due.Format(time.RFC3339)
-		if p.Status == model.StatusOpen && p.Due.Before(time.Now()) {
+		if p.IsOpen() && p.Due.Before(time.Now()) {
 			dueStr += " (OVERDUE)"
 		}
 		meta = append(meta, dueStr)

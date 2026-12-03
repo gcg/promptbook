@@ -31,7 +31,7 @@ Promptbook keeps prompts and todos **scoped to the repo you are in**, stored as 
 
 - **Responsive, Terminal-Native Charm TUI** — Single-pane list/viewer for narrow tmux splits (`< 110` cols) that expands to titled rounded split-panes at `>= 110` cols (configurable in `,` settings). Uses your terminal's native ANSI palette for both chrome and Glamour Markdown, 1-cell priority circles (`●` with footer legend), and a live completion progress bar.
 - **Built-in Glamour Markdown Viewer & Editor** — Write prompts in-app without spawning `$EDITOR`, get live iA Writer-style inline Markdown styling as you type (headings, bold, italic, inline code, lists, blockquotes, links), toggle full Glamour preview with `Ctrl+P`, and assign agents with inline autocomplete (`claude`, `agy`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, `aider`, or any custom name).
-- **Live Auto-Reload (`fsnotify`)** — Keep the TUI open next to an agent; changes written via the CLI appear immediately while protecting any unsaved in-app edits with a non-destructive notice.
+- **Live Auto-Reload (`fsnotify`)** — Keep the TUI open next to an agent; changes written via the CLI or git branch switches/merges appear automatically while protecting any unsaved in-app edits with a non-destructive notice (plus `r` for manual refresh).
 - **CWD-Aware Markdown Store** — Automatically discovers `.promptbook/` by walking up to your Git root (or `$HOME` outside Git). No database, no daemon, atomic file writes.
 - **Zero-Touch Root `.gitignore`** — Toggle local-only vs. git-tracked mode inside `.promptbook/.gitignore` during onboarding, via `promptbook init`, or anytime in TUI settings (`,`).
 - **Strict `--agent=<name>` Isolation** — `promptbook --agent=claude` returns open prompts assigned to `claude` (case-insensitive) **or** unassigned, strictly excluding prompts assigned to other agents.
@@ -206,6 +206,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `f` | Cycle filter (`all` → `tasks` → `plans` → `open` → `due` → `completed`) |
 | `s` | Cycle sort (`default` → `priority` → `created` → `updated`) |
 | `/` | Live search across title, body, agent, and ID (`Enter` apply, `Esc` clear) |
+| `r` | Refresh prompts and plans from disk |
 | `,` | Open settings (git tracking, split breakpoint, default sort, issue repo) |
 | `?` | Toggle keybindings help |
 | `q` / `Ctrl+C` | Quit |

@@ -541,6 +541,8 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeSearch
 		m.searchInput.Focus()
 		return m, textinput.Blink
+	case "r":
+		return m, m.refresh()
 	case "?":
 		m.mode = modeHelp
 	}
@@ -572,6 +574,8 @@ func (m Model) updateViewerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "G":
 		m.viewer.vp.GotoBottom()
 		return m, nil
+	case "r":
+		return m, m.refresh()
 	}
 	var cmd tea.Cmd
 	m.viewer.vp, cmd = m.viewer.vp.Update(msg)
@@ -598,6 +602,20 @@ func (m *Model) reload() {
 		}
 	}
 	m.rebuildVisible()
+}
+
+func (m *Model) refresh() tea.Cmd {
+	m.statusMsg = ""
+	m.viewer.rendered = false
+	m.reload()
+	if m.statusMsg == "" {
+		m.statusMsg = "✓ Refreshed"
+	}
+	if m.watchEnabled && m.watchCh == nil && m.store != nil {
+		m.startWatching()
+		return waitForWatch(m.watchCh)
+	}
+	return nil
 }
 
 func (m *Model) rebuildVisible() {
@@ -872,6 +890,7 @@ func (m Model) View() string {
 			styleSection.Render("VIEW"),
 			"  f / s      cycle filter / sort",
 			"  /          live search across title, body, agent, id",
+			"  r          refresh prompts and plans from disk",
 			"  ,          settings (git tracking, breakpoint, sort)",
 			"  ? / q      toggle help / quit",
 		}, "\n")

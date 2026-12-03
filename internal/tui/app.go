@@ -1233,7 +1233,7 @@ func (m Model) renderFooter() string {
 		if m.IsSplitPane() {
 			hints = append(hints, hintPair("tab", "pane"))
 		}
-		hints = append(hints, hintPair("f", "filter"), hintPair("/", "search"), hintPair("?", "help"))
+		hints = append(hints, hintPair("f", "filter"), hintPair("/", "search"), hintPair("?", "help"), hintPair("a", "about"))
 	}
 
 	left := ""

@@ -116,3 +116,39 @@ jobs:
             --target "$MERGE_SHA" \
             --title "$TAG" \
             --generate-notes
+
+      - name: Update Homebrew tap
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "error: HOMEBREW_TAP_TOKEN secret is not set" >&2
+            exit 1
+          fi
+
+          tap_dir="$(mktemp -d)"
+          trap 'rm -rf "$tap_dir"' EXIT
+
+          auth_header="Authorization: basic $(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="$auth_header"
+
+          git clone --depth 1 https://github.com/gcg/homebrew-tap.git "$tap_dir"
+          mkdir -p "$tap_dir/Formula"
+          ./scripts/render-homebrew-formula.sh "$TAG" dist/checksums.txt > "$tap_dir/Formula/promptbook.rb"
+
+          cd "$tap_dir"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -z "$(git status --porcelain -- Formula/promptbook.rb)" ]; then
+            echo "Homebrew formula already up to date for ${TAG}"
+            exit 0
+          fi
+
+          git add Formula/promptbook.rb
+          git commit -m "promptbook ${TAG}"
+          git push origin main

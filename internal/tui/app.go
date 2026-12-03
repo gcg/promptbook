@@ -217,14 +217,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, cmd
 		case modeSettings:
-			if saved, cancelled := m.settings.Update(msg); saved {
+			saved, cancelled, cmd := m.settings.Update(msg)
+			if saved {
 				m.splitBP, m.sort, m.mode, m.statusMsg = m.settings.cfg.SplitBreakpoint, m.settings.cfg.DefaultSort, modeList, "✓ Settings saved"
 				m.resizeViewer()
 				m.rebuildVisible()
-			} else if cancelled {
-				m.mode = modeList
+				return m, nil
 			}
-			return m, nil
+			if cancelled {
+				m.mode = modeList
+				return m, nil
+			}
+			return m, cmd
 		case modeSearch:
 			if k == "enter" || k == "esc" {
 				if k == "esc" {
@@ -255,11 +259,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.mode = modeList
 			}
 		case modeConfirmPlanStatus:
-			if strings.EqualFold(k, "y") {
-				m.applyStatusChange(m.confirmPlanNext, m.confirmPlanAction)
-			}
 			if strings.EqualFold(k, "y") || strings.EqualFold(k, "n") || k == "esc" {
 				m.mode = m.confirmReturnMode
+				if strings.EqualFold(k, "y") {
+					m.applyStatusChange(m.confirmPlanNext, m.confirmPlanAction)
+				}
 			}
 		case modeHelp:
 			if k == "?" || k == "esc" || k == "q" || k == "enter" {
@@ -285,6 +289,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		case modeEditor:
 			return m, m.editor.UpdateMsg(msg)
+		case modeSettings:
+			return m, m.settings.UpdateMsg(msg)
 		}
 	}
 	return m, nil

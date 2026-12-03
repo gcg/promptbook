@@ -755,3 +755,25 @@ func TestViewerPlanChipsOpenIssueAndEditorPreservesPlanFields(t *testing.T) {
 		t.Fatalf("expected empty issue URL not to invoke opener, got %v", opened)
 	}
 }
+
+func TestPlanOverdueBadgeAndNarrowViewerConfirmRefresh(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	past := now.Add(-1 * time.Hour)
+	plan := model.NewPlan("pln04", "Overdue Plan", "Body", "", "claude", now)
+	plan.Due = &past
+	st, loc := setupTestStore(t, plan)
+
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 90, Height: 28})
+	if !strings.Contains(stripANSI(m.View()), "OVERDUE") {
+		t.Fatalf("expected OVERDUE badge for pending plan in list, got:\n%s", stripANSI(m.View()))
+	}
+
+	// Open narrow full-screen viewer (< 110 cols), press Space + 'y' -> viewer refreshes to "active".
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeySpace})
+	m = updateModel(t, m, keyRune('y'))
+	if !m.InViewer() || !strings.Contains(stripANSI(m.View()), "active") {
+		t.Fatalf("expected narrow viewer to refresh to active after confirm, got:\n%s", stripANSI(m.View()))
+	}
+}

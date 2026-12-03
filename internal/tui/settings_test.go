@@ -122,9 +122,15 @@ func TestSettingsIssueRepoField(t *testing.T) {
 	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 28})
 	m = updateModel(t, m, keyRune(','))
 
-	// Navigate to field 3 (Issue repo) via 3 Tabs, type "poltio/issues", and save with Enter.
+	// Navigate to field 3 (Issue repo) via 3 Tabs; focusing field 3 must return a blink Cmd.
+	var cmd tea.Cmd
 	for range 3 {
-		m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+		var next tea.Model
+		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+		m = next.(tui.Model)
+	}
+	if cmd == nil {
+		t.Fatalf("expected non-nil blink Cmd when focusing Issue repo textinput")
 	}
 	for _, r := range "poltio/issues" {
 		m = updateModel(t, m, keyRune(r))

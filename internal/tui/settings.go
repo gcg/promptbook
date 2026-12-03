@@ -36,44 +36,53 @@ func NewSettingsModel(st *store.Store) SettingsModel {
 
 func (s *SettingsModel) SetSize(w, h int) { s.width, s.height = w, h }
 
-func (s *SettingsModel) syncFocus() {
+func (s *SettingsModel) syncFocus() tea.Cmd {
 	if s.field == 3 {
-		s.issueRepo.Focus()
-	} else {
-		s.issueRepo.Blur()
+		return s.issueRepo.Focus()
 	}
+	s.issueRepo.Blur()
+	return nil
 }
 
-func (s *SettingsModel) Update(msg tea.KeyMsg) (bool, bool) {
+func (s *SettingsModel) UpdateMsg(msg tea.Msg) tea.Cmd {
+	if s.field != 3 {
+		return nil
+	}
+	var cmd tea.Cmd
+	s.issueRepo, cmd = s.issueRepo.Update(msg)
+	return cmd
+}
+
+func (s *SettingsModel) Update(msg tea.KeyMsg) (bool, bool, tea.Cmd) {
 	k := msg.String()
 	if s.field == 3 {
 		switch k {
 		case "esc":
-			return false, true
+			return false, true, nil
 		case "down", "tab":
 			s.field = (s.field + 1) % settingsFieldCount
-			s.syncFocus()
-			return false, false
+			return false, false, s.syncFocus()
 		case "up", "shift+tab":
 			s.field = (s.field + settingsFieldCount - 1) % settingsFieldCount
-			s.syncFocus()
-			return false, false
+			return false, false, s.syncFocus()
 		case "enter", "ctrl+s":
-			return s.save()
+			saved, cancelled := s.save()
+			return saved, cancelled, nil
 		default:
-			s.issueRepo, _ = s.issueRepo.Update(msg)
-			return false, false
+			var cmd tea.Cmd
+			s.issueRepo, cmd = s.issueRepo.Update(msg)
+			return false, false, cmd
 		}
 	}
 	switch k {
 	case "esc":
-		return false, true
+		return false, true, nil
 	case "j", "down", "tab":
 		s.field = (s.field + 1) % settingsFieldCount
-		s.syncFocus()
+		return false, false, s.syncFocus()
 	case "k", "up", "shift+tab":
 		s.field = (s.field + settingsFieldCount - 1) % settingsFieldCount
-		s.syncFocus()
+		return false, false, s.syncFocus()
 	case " ", "left", "right":
 		delta := 1
 		if k == "left" {
@@ -83,7 +92,7 @@ func (s *SettingsModel) Update(msg tea.KeyMsg) (bool, bool) {
 			if next := !s.gitIgnore; s.store != nil {
 				if err := s.store.SetGitIgnored(next); err != nil {
 					s.errMsg = err.Error()
-					return false, false
+					return false, false, nil
 				}
 			}
 			s.gitIgnore, s.showGitHint, s.errMsg = !s.gitIgnore, !s.gitIgnore, ""
@@ -93,9 +102,10 @@ func (s *SettingsModel) Update(msg tea.KeyMsg) (bool, bool) {
 			s.cfg.DefaultSort = cycleStep(sortCycle, s.cfg.DefaultSort, delta)
 		}
 	case "enter", "ctrl+s":
-		return s.save()
+		saved, cancelled := s.save()
+		return saved, cancelled, nil
 	}
-	return false, false
+	return false, false, nil
 }
 
 func (s *SettingsModel) save() (bool, bool) {

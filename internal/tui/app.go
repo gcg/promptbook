@@ -34,7 +34,10 @@ const (
 	FilterCompleted FilterMode = "completed"
 )
 
-const planBookGlyph = "\uf02d"
+const (
+	planBookGlyph     = "\uf02d"
+	doubleClickWindow = 400 * time.Millisecond
+)
 
 const (
 	modeList viewMode = iota
@@ -83,6 +86,10 @@ type Model struct {
 	issueFetcher           IssueStateFetcher
 	issueStates            map[string]IssueState
 	issuePending           map[string]bool
+	now                    func() time.Time
+	lastClickPromptID      string
+	lastClickX, lastClickY int
+	lastClickAt            time.Time
 }
 
 func Run(loc store.Location) error {
@@ -147,6 +154,23 @@ func (m Model) WithURLOpener(fn func(string) error) Model {
 func (m Model) WithIssueStateFetcher(fn IssueStateFetcher) Model {
 	m.issueFetcher = fn
 	return m
+}
+
+func (m Model) WithClock(fn func() time.Time) Model {
+	m.now = fn
+	return m
+}
+
+func (m Model) nowTime() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
+}
+
+func (m *Model) resetClickTracking() {
+	m.lastClickPromptID = ""
+	m.lastClickAt = time.Time{}
 }
 
 func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
@@ -369,42 +393,72 @@ func (m Model) updateMouseLeftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	paneH := max(4, m.height-1)
 	if msg.Y < 0 || msg.Y >= paneH {
+		m.resetClickTracking()
 		return m, nil
 	}
 	if m.IsSplitPane() {
 		leftW, _ := m.splitWidths()
 		if msg.X > leftW && msg.X < m.width {
+			m.resetClickTracking()
 			if m.selectedPrompt() != nil {
 				m.focusPreview = true
 			}
 			return m, nil
 		}
 		if msg.X < 0 || msg.X >= leftW {
+			m.resetClickTracking()
 			return m, nil
 		}
 		m.focusPreview = false
 		if msg.X <= 0 || msg.X >= leftW-1 {
+			m.resetClickTracking()
 			return m, nil
 		}
-		if idx, ok := m.listRowAtY(msg.Y); ok {
+		now := m.nowTime()
+		withinWindow := !m.lastClickAt.IsZero() && now.Sub(m.lastClickAt) <= doubleClickWindow
+		if withinWindow && msg.X == m.lastClickX && msg.Y == m.lastClickY && m.lastClickPromptID != "" {
+			if sel := m.selectedPrompt(); sel != nil && sel.ID == m.lastClickPromptID {
+				m.statusMsg = ""
+				m.openSelectedViewer()
+				return m, nil
+			}
+		}
+		idx, ok := m.listRowAtY(msg.Y)
+		if !ok {
+			m.resetClickTracking()
+			return m, nil
+		}
+		clickedID := m.visible[idx].ID
+		if withinWindow && clickedID == m.lastClickPromptID {
 			m.statusMsg = ""
 			m.cursor = idx
-			m.syncViewer()
+			m.openSelectedViewer()
+			return m, nil
 		}
+		m.statusMsg = ""
+		m.cursor = idx
+		m.syncViewer()
+		m.lastClickPromptID = clickedID
+		m.lastClickX, m.lastClickY = msg.X, msg.Y
+		m.lastClickAt = now
 		return m, nil
 	}
 	if msg.X <= 0 || msg.X >= m.width-1 {
+		m.resetClickTracking()
 		return m, nil
 	}
 	if idx, ok := m.listRowAtY(msg.Y); ok {
 		m.statusMsg = ""
 		m.cursor = idx
 		m.openSelectedViewer()
+	} else {
+		m.resetClickTracking()
 	}
 	return m, nil
 }
 
 func (m *Model) openSelectedViewer() {
+	m.resetClickTracking()
 	if m.selectedPrompt() == nil {
 		return
 	}
@@ -414,6 +468,7 @@ func (m *Model) openSelectedViewer() {
 }
 
 func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	m.resetClickTracking()
 	m.statusMsg = ""
 	k := msg.String()
 	if m.focusPreview && m.IsSplitPane() {

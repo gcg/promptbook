@@ -784,8 +784,9 @@ func leftClick(x, y int) tea.MouseMsg {
 
 func findLineY(t *testing.T, view, substr string) int {
 	t.Helper()
-	for y, line := range strings.Split(stripANSI(view), "\n") {
-		if strings.Contains(line, substr) {
+	lines := strings.Split(stripANSI(view), "\n")
+	for y := 1; y < len(lines); y++ {
+		if strings.Contains(lines[y], substr) {
 			return y
 		}
 	}
@@ -980,5 +981,118 @@ func TestMouseClickScrolledListSelectsCorrectVisibleRow(t *testing.T) {
 	wantBody := fmt.Sprintf("Unique scroll body %s.", targetNum)
 	if !strings.Contains(stripANSI(m.View()), wantBody) {
 		t.Fatalf("expected clicking scrolled row Y=%d to select item %s (%q), got:\n%s", targetY, targetNum, wantBody, stripANSI(m.View()))
+	}
+}
+
+func TestMouseDoubleClickOpensViewerInSplitPane(t *testing.T) {
+	base := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	now := base
+	task := model.NewPrompt("tsk001", "Double Click Task", "Double click task body.", "user", base.Add(-10*time.Minute))
+	plan := model.NewPlan("pln001", "Double Click Plan", "Double click plan body.", "", "claude", base.Add(-20*time.Minute))
+
+	st, loc := setupTestStore(t, task, plan)
+	m := tui.NewModel(st, loc).WithClock(func() time.Time { return now })
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 28})
+
+	view := m.View()
+	taskY := findLineY(t, view, "Double Click Task")
+	planY := findLineY(t, view, "Double Click Plan")
+
+	// 1. Two clicks on the same task row 200ms apart -> opens full-screen viewer.
+	m = updateModel(t, m, leftClick(10, taskY))
+	if m.InViewer() {
+		t.Fatalf("expected first click in split-pane not to open viewer")
+	}
+	now = now.Add(200 * time.Millisecond)
+	m = updateModel(t, m, leftClick(10, taskY))
+	if !m.InViewer() || !strings.Contains(stripANSI(m.View()), "Double click task body.") {
+		t.Fatalf("expected double-click within 400ms to open viewer for task")
+	}
+
+	// 2. Exit viewer, click plan row, wait 500ms (> 400ms), click again -> stays in list.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = updateModel(t, m, leftClick(10, planY))
+	now = now.Add(500 * time.Millisecond)
+	m = updateModel(t, m, leftClick(10, planY))
+	if m.InViewer() {
+		t.Fatalf("expected clicks > 400ms apart not to trigger double-click")
+	}
+
+	// 3. Click row A then row B within 150ms -> selects row B without opening viewer.
+	m = updateModel(t, m, leftClick(10, taskY))
+	now = now.Add(150 * time.Millisecond)
+	m = updateModel(t, m, leftClick(10, planY))
+	if m.InViewer() || !strings.Contains(stripANSI(m.View()), "Double click plan body.") {
+		t.Fatalf("expected quick click on different row to select it without opening viewer")
+	}
+
+	// 4. Scrolled list: double-click at bottom visible row where click 1 re-centers the list.
+	prompts := make([]model.Prompt, 0, 15)
+	for i := range 15 {
+		p := model.NewPrompt(
+			fmt.Sprintf("dbl%03d", i),
+			fmt.Sprintf("Double Scroll %02d", i),
+			fmt.Sprintf("Double scroll body %02d.", i),
+			"user",
+			base.Add(-time.Duration(i)*time.Minute),
+		)
+		prompts = append(prompts, p)
+	}
+	sSt, sLoc := setupTestStore(t, prompts...)
+	sm := tui.NewModel(sSt, sLoc).WithClock(func() time.Time { return now })
+	sm = updateModel(t, sm, tea.WindowSizeMsg{Width: 120, Height: 12}) // paneH=11, listH=7
+
+	lines := strings.Split(stripANSI(sm.View()), "\n")
+	targetY := 9
+	var targetNum string
+	for i := range 15 {
+		if strings.Contains(lines[targetY], fmt.Sprintf("Double Scroll %02d", i)) {
+			targetNum = fmt.Sprintf("%02d", i)
+			break
+		}
+	}
+	if targetNum == "" {
+		t.Fatalf("could not find scrolled item at Y=%d:\n%s", targetY, stripANSI(sm.View()))
+	}
+	sm = updateModel(t, sm, leftClick(10, targetY))
+	now = now.Add(150 * time.Millisecond)
+	sm = updateModel(t, sm, leftClick(10, targetY))
+	wantBody := fmt.Sprintf("Double scroll body %s.", targetNum)
+	if !sm.InViewer() || !strings.Contains(stripANSI(sm.View()), wantBody) {
+		t.Fatalf("expected double-click on scrolled row to open first-clicked item (%q), InViewer=%v, view:\n%s", wantBody, sm.InViewer(), stripANSI(sm.View()))
+	}
+}
+
+func TestMouseDoubleClickResetOnRightPaneOrKeyPress(t *testing.T) {
+	base := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	now := base
+	a := model.NewPrompt("tsk001", "Item A", "Body A.", "user", base.Add(-10*time.Minute))
+	b := model.NewPrompt("tsk002", "Item B", "Body B.", "user", base.Add(-20*time.Minute))
+
+	st, loc := setupTestStore(t, a, b)
+	m := tui.NewModel(st, loc).WithClock(func() time.Time { return now })
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 28})
+	rowAY := findLineY(t, m.View(), "Item A")
+
+	// 1. Click row A -> click right pane -> click row A within 200ms => must NOT open viewer.
+	m = updateModel(t, m, leftClick(10, rowAY))
+	now = now.Add(100 * time.Millisecond)
+	m = updateModel(t, m, leftClick(90, 6))
+	now = now.Add(100 * time.Millisecond)
+	m = updateModel(t, m, leftClick(10, rowAY))
+	if m.InViewer() {
+		t.Fatalf("expected clicking right pane to reset double-click tracking")
+	}
+
+	// 2. Click row A -> press j then k -> click row A within 200ms => must NOT open viewer.
+	now = now.Add(500 * time.Millisecond)
+	m = updateModel(t, m, leftClick(10, rowAY))
+	now = now.Add(100 * time.Millisecond)
+	m = updateModel(t, m, keyRune('j'))
+	m = updateModel(t, m, keyRune('k'))
+	now = now.Add(100 * time.Millisecond)
+	m = updateModel(t, m, leftClick(10, rowAY))
+	if m.InViewer() {
+		t.Fatalf("expected keyboard navigation to reset double-click tracking")
 	}
 }

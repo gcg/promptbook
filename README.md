@@ -54,6 +54,18 @@ Promptbook keeps prompts and todos **scoped to the repo you are in**, stored as 
 
 ## Installation
 
+### With Homebrew (macOS & Linux)
+
+```sh
+brew install gcg/tap/promptbook
+```
+
+Upgrade later with:
+
+```sh
+brew upgrade promptbook
+```
+
 ### With `go install` (Go 1.27+)
 
 ```sh

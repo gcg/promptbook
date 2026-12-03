@@ -46,9 +46,9 @@
       </div>
 
       <div class="install-bar" role="region" aria-label="Quick install commands">
-        <pre class="install-code"><code><span class="prompt-sigil">$</span> go install github.com/gcg/promptbook/cmd/promptbook@latest
+        <pre class="install-code"><code><span class="prompt-sigil">$</span> brew install gcg/tap/promptbook
 <span class="prompt-sigil">$</span> promptbook skill install --target=claude</code></pre>
-        <button type="button" class="copy-btn" data-copy="go install github.com/gcg/promptbook/cmd/promptbook@latest&#10;promptbook skill install --target=claude">Copy</button>
+        <button type="button" class="copy-btn" data-copy="brew install gcg/tap/promptbook&#10;promptbook skill install --target=claude">Copy</button>
       </div>
 
       <div class="tui-window" aria-label="Interactive Promptbook TUI preview">
@@ -173,13 +173,16 @@
         <div class="doc-grid-2">
           <div class="doc-panel">
             <h3>Install the binary</h3>
-            <p class="panel-note">Install directly with Go 1.27+ or build from source into <code>./bin/promptbook</code>.</p>
+            <p class="panel-note">Install via Homebrew (macOS &amp; Linux), with Go 1.27+, or build from source into <code>./bin/promptbook</code>.</p>
             <div class="code-box has-copy">
               <div class="code-bar">
                 <span class="code-lang">sh</span>
-                <button type="button" class="mini-copy" data-copy="go install github.com/gcg/promptbook/cmd/promptbook@latest">Copy</button>
+                <button type="button" class="mini-copy" data-copy="brew install gcg/tap/promptbook">Copy</button>
               </div>
-              <pre><code><span class="c-muted"># Go install</span>
+              <pre><code><span class="c-muted"># Homebrew (macOS &amp; Linux)</span>
+brew install gcg/tap/promptbook
+
+<span class="c-muted"># Or Go install</span>
 go install github.com/gcg/promptbook/cmd/promptbook@latest
 
 <span class="c-muted"># Or build from source</span>

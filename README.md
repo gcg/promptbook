@@ -220,6 +220,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `/` | Live search across title, body, agent, and ID (`Enter` apply, `Esc` clear) |
 | `r` | Refresh prompts and plans from disk |
 | `,` | Open settings (git tracking, split breakpoint, default sort, issue repo) |
+| `a` | Open about popup (version, latest GitHub release, website link `gcg.me/promptbook`) |
 | `?` | Toggle keybindings help |
 | `q` / `Ctrl+C` | Quit |
 

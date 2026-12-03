@@ -49,6 +49,7 @@ const (
 	modeEditor
 	modeOnboarding
 	modeSettings
+	modeAbout
 )
 
 var (
@@ -86,18 +87,24 @@ type Model struct {
 	issueFetcher           IssueStateFetcher
 	issueStates            map[string]IssueState
 	issuePending           map[string]bool
+	version                string
+	releaseFetcher         LatestReleaseFetcher
+	latestRelease          string
+	latestReleaseErr       string
+	latestReleaseLoading   bool
+	latestReleaseFetched   bool
 	now                    func() time.Time
 	lastClickPromptID      string
 	lastClickX, lastClickY int
 	lastClickAt            time.Time
 }
 
-func Run(loc store.Location) error {
+func Run(loc store.Location, version string) error {
 	var st *store.Store
 	if loc.Exists {
 		st = store.Open(loc.StoreDir)
 	}
-	m := NewModel(st, loc)
+	m := NewModel(st, loc).WithVersion(version)
 	m.watchEnabled = true
 	m.startWatching()
 	var finalModel tea.Model
@@ -119,14 +126,14 @@ func NewModel(st *store.Store, loc store.Location) Model {
 	applyNativeTextInputStyles(&ti)
 	ti.Placeholder, ti.CharLimit = "search prompts...", 128
 	m := Model{
-		store:       st,
-		loc:         loc,
-		viewer:      promptViewer{vp: viewport.New(60, 20), width: 60},
-		searchInput: ti,
-		filter:      FilterAll,
-		sort:        model.SortDefault,
-		width:       80,
-		height:      24,
+		store:        st,
+		loc:          loc,
+		viewer:       promptViewer{vp: viewport.New(60, 20), width: 60},
+		searchInput:  ti,
+		filter:       FilterAll,
+		sort:         model.SortDefault,
+		width:        80,
+		height:       24,
 		splitBP:      splitPaneBreakpoint,
 		clipWriter:   os.Stdout,
 		issueStates:  map[string]IssueState{},
@@ -157,6 +164,16 @@ func (m Model) WithIssueStateFetcher(fn IssueStateFetcher) Model {
 	return m
 }
 
+func (m Model) WithVersion(v string) Model {
+	m.version = v
+	return m
+}
+
+func (m Model) WithReleaseFetcher(fn LatestReleaseFetcher) Model {
+	m.releaseFetcher = fn
+	return m
+}
+
 func (m Model) WithClock(fn func() time.Time) Model {
 	m.now = fn
 	return m
@@ -181,11 +198,23 @@ func (m Model) InViewer() bool                 { return m.mode == modeViewer }
 func (m Model) InEditor() bool                 { return m.mode == modeEditor }
 func (m Model) InOnboarding() bool             { return m.mode == modeOnboarding }
 func (m Model) InSettings() bool               { return m.mode == modeSettings }
+func (m Model) InAbout() bool                  { return m.mode == modeAbout }
 func (m Model) SortMode() model.SortMode       { return m.sort }
 func (m Model) ViewerWidth() int               { return m.viewer.width }
 func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(nil), m.visible...) }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if rm, ok := msg.(LatestReleaseMsg); ok {
+		m.latestReleaseLoading = false
+		m.latestReleaseFetched = true
+		if rm.Err != nil {
+			m.latestReleaseErr = rm.Err.Error()
+		} else {
+			m.latestRelease = rm.Tag
+			m.latestReleaseErr = ""
+		}
+		return m, nil
+	}
 	if im, ok := msg.(IssueStateMsg); ok {
 		if m.issuePending != nil {
 			delete(m.issuePending, im.URL)
@@ -330,6 +359,16 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case modeHelp:
 			if k == "?" || k == "esc" || k == "q" || k == "enter" {
 				m.mode = modeList
+			}
+		case modeAbout:
+			m.statusMsg = ""
+			switch k {
+			case "a", "esc", "q":
+				m.mode = modeList
+			case "o", "enter":
+				m.openURL(aboutWebsiteURL, "website")
+			case "r":
+				return m, m.fetchLatestRelease(true)
 			}
 		case modeViewer:
 			m.statusMsg = ""
@@ -544,6 +583,9 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, textinput.Blink
 	case "r":
 		return m, m.refresh()
+	case "a":
+		m.mode = modeAbout
+		return m, m.fetchLatestRelease(false)
 	case "?":
 		m.mode = modeHelp
 	}
@@ -738,7 +780,11 @@ func (m *Model) openSelectedIssue() {
 	if p == nil || strings.TrimSpace(p.Issue) == "" {
 		return
 	}
-	u, err := url.Parse(strings.TrimSpace(p.Issue))
+	m.openURL(p.Issue, "issue")
+}
+
+func (m *Model) openURL(rawURL, label string) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return
 	}
@@ -750,7 +796,26 @@ func (m *Model) openSelectedIssue() {
 		m.statusMsg = "open failed: " + err.Error()
 		return
 	}
-	m.statusMsg = "✓ Opened issue"
+	m.statusMsg = "✓ Opened " + label
+}
+
+func (m *Model) fetchLatestRelease(force bool) tea.Cmd {
+	if m.latestReleaseLoading {
+		return nil
+	}
+	if !force && m.latestReleaseFetched {
+		return nil
+	}
+	m.latestReleaseLoading = true
+	m.latestReleaseErr = ""
+	fetcher := m.releaseFetcher
+	if fetcher == nil {
+		fetcher = defaultLatestReleaseFetcher()
+	}
+	return func() tea.Msg {
+		tag, err := fetcher(context.Background())
+		return LatestReleaseMsg{Tag: tag, Err: err}
+	}
 }
 
 func defaultOpenURL(rawURL string) error {
@@ -870,6 +935,8 @@ func (m Model) View() string {
 		body = m.editor.View()
 	case modeSettings:
 		body = m.settings.View()
+	case modeAbout:
+		body = renderAboutPopup(m.version, m.latestRelease, m.latestReleaseLoading, m.latestReleaseErr, m.width, paneH)
 	case modeHelp:
 		helpBody := strings.Join([]string{
 			styleSection.Render("NAVIGATION"),
@@ -893,6 +960,7 @@ func (m Model) View() string {
 			"  /          live search across title, body, agent, id",
 			"  r          refresh prompts and plans from disk",
 			"  ,          settings (git tracking, breakpoint, sort)",
+			"  a          about (version, latest release, website)",
 			"  ? / q      toggle help / quit",
 		}, "\n")
 		body = renderTitledPane(styleAccent.Render("Keybindings"), styleMuted.Render("? or esc to close"), helpBody, m.width, paneH, true)
@@ -1110,6 +1178,19 @@ func (m Model) renderFooter() string {
 		return " " + strings.Join([]string{hintPair("j/k", "move"), hintPair("␣/←/→", "adjust"), hintPair("enter", "save"), hintPair("esc", "back")}, "  ")
 	case modeHelp:
 		return " " + styleFooter.Render("press ? or esc to close help")
+	case modeAbout:
+		hints := strings.Join([]string{hintPair("o", "website"), hintPair("r", "refresh"), hintPair("esc", "close")}, "  ")
+		if m.statusMsg != "" {
+			toast := styleFooter.Render(m.statusMsg)
+			switch {
+			case strings.HasPrefix(m.statusMsg, "✓"):
+				toast = styleSuccess.Render(m.statusMsg)
+			case strings.Contains(strings.ToLower(m.statusMsg), "failed") || strings.Contains(strings.ToLower(m.statusMsg), "error"):
+				toast = styleDanger.Render(m.statusMsg)
+			}
+			return " " + ansi.Truncate(toast+styleMuted.Render(" │ ")+hints, max(1, m.width-2), "…")
+		}
+		return " " + ansi.Truncate(hints, max(1, m.width-2), "…")
 	}
 
 	var hints []string

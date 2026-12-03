@@ -3,8 +3,11 @@ package tui
 import (
 	"fmt"
 	"io"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -75,6 +78,7 @@ type Model struct {
 	stopWatch              func() error
 	lastDirSig             string
 	clipWriter             io.Writer
+	urlOpener              func(string) error
 }
 
 func Run(loc store.Location) error {
@@ -129,6 +133,10 @@ func NewModel(st *store.Store, loc store.Location) Model {
 }
 
 func (m Model) WithClipboardWriter(w io.Writer) Model { m.clipWriter = w; return m }
+func (m Model) WithURLOpener(fn func(string) error) Model {
+	m.urlOpener = fn
+	return m
+}
 
 func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
 func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
@@ -405,6 +413,9 @@ func (m Model) updateViewerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "y":
 		return m, m.copySelected()
+	case "o":
+		m.openSelectedIssue()
+		return m, nil
 	case "e":
 		if target := m.selectedPrompt(); target != nil {
 			m.editor, m.mode = NewEditorModel(target, m.width, m.height), modeEditor
@@ -559,6 +570,37 @@ func (m *Model) copySelected() tea.Cmd {
 	return defaultCopyClipboard(w, formatPromptClipboard(*p))
 }
 
+func (m *Model) openSelectedIssue() {
+	p := m.selectedPrompt()
+	if p == nil || strings.TrimSpace(p.Issue) == "" {
+		return
+	}
+	u, err := url.Parse(strings.TrimSpace(p.Issue))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return
+	}
+	opener := m.urlOpener
+	if opener == nil {
+		opener = defaultOpenURL
+	}
+	if err := opener(u.String()); err != nil {
+		m.statusMsg = "open failed: " + err.Error()
+		return
+	}
+	m.statusMsg = "✓ Opened issue"
+}
+
+func defaultOpenURL(rawURL string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("open", rawURL).Start()
+	case "windows":
+		return exec.Command("cmd", "/c", "start", "", rawURL).Start()
+	default:
+		return exec.Command("xdg-open", rawURL).Start()
+	}
+}
+
 func (m *Model) selectedPrompt() *model.Prompt {
 	if m.cursor < 0 || m.cursor >= len(m.visible) {
 		return nil
@@ -642,6 +684,7 @@ func (m Model) View() string {
 			"  space      toggle open / completed",
 			"  p          cycle priority (" + priorityDot(model.PriorityHigh) + " high  " + priorityDot(model.PriorityNormal) + " normal  " + priorityDot(model.PriorityLow) + " low)",
 			"  y          copy prompt body to clipboard",
+			"  o          open linked GitHub issue in browser (viewer)",
 			"  d          delete selected prompt",
 			"",
 			styleSection.Render("VIEW"),
@@ -856,8 +899,11 @@ func (m Model) renderFooter() string {
 			hintPair("␣", "done"),
 			hintPair("p", "prio"),
 			hintPair("y", "copy"),
-			hintPair("esc", "back"),
 		}
+		if p := m.selectedPrompt(); p != nil && strings.TrimSpace(p.Issue) != "" {
+			hints = append(hints, hintPair("o", "issue"))
+		}
+		hints = append(hints, hintPair("esc", "back"))
 	case m.focusPreview && m.IsSplitPane():
 		hints = []string{
 			hintPair("j/k", "scroll"),
@@ -867,6 +913,9 @@ func (m Model) renderFooter() string {
 			hintPair("e", "edit"),
 			hintPair("␣", "done"),
 			hintPair("y", "copy"),
+		}
+		if p := m.selectedPrompt(); p != nil && strings.TrimSpace(p.Issue) != "" {
+			hints = append(hints, hintPair("o", "issue"))
 		}
 	default:
 		hints = []string{

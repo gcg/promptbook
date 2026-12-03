@@ -699,3 +699,59 @@ func TestPlanIconAndConfirmedSpaceTransitions(t *testing.T) {
 		t.Fatalf("expected done/completed after second confirm, got %+v", got)
 	}
 }
+
+func TestViewerPlanChipsOpenIssueAndEditorPreservesPlanFields(t *testing.T) {
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	plan := model.NewPlan("pln02", "Linked Plan", "Body text", "https://github.com/poltio/issues/issues/42", "claude", now)
+	plan.Status = model.StatusActive
+	badPlan := model.NewPlan("pln03", "Bad URL Plan", "Body", "file:///etc/passwd", "claude", now.Add(-time.Minute))
+	task := model.NewPrompt("tsk01", "Plain Task", "Body", "user", now.Add(-2*time.Minute))
+	st, loc := setupTestStore(t, plan, badPlan, task)
+
+	var opened []string
+	m := tui.NewModel(st, loc).WithURLOpener(func(u string) error {
+		opened = append(opened, u)
+		return nil
+	})
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 28})
+
+	// Enter detail viewer on Linked Plan -> renders plan/active/poltio/issues#42 and footer "o issue".
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	view := stripANSI(m.View())
+	for _, want := range []string{"plan", "active", "poltio/issues#42", "o issue"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("expected %q in plan viewer, got:\n%s", want, view)
+		}
+	}
+	// Press 'o' -> opens full GitHub URL.
+	m = updateModel(t, m, keyRune('o'))
+	if len(opened) != 1 || opened[0] != "https://github.com/poltio/issues/issues/42" {
+		t.Fatalf("expected opener called with issue URL, got %v", opened)
+	}
+
+	// Edit plan via 'e' and save -> preserves Kind, Status, and Issue.
+	m = updateModel(t, m, keyRune('e'))
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	saved, _ := st.Get("pln02")
+	if !saved.IsPlan() || saved.Status != model.StatusActive || saved.Issue != "https://github.com/poltio/issues/issues/42" {
+		t.Fatalf("expected editor save to preserve plan fields, got %+v", saved)
+	}
+
+	// Select Bad URL Plan and Plain Task: pressing 'o' must NOT invoke opener, and task footer omits "o issue".
+	m = updateModel(t, m, keyRune('j'))
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = updateModel(t, m, keyRune('o'))
+	if len(opened) != 1 {
+		t.Fatalf("expected non-http(s) issue URL not to invoke opener, got %v", opened)
+	}
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = updateModel(t, m, keyRune('j'))
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if strings.Contains(stripANSI(m.View()), "o issue") {
+		t.Fatalf("did not expect 'o issue' footer hint on item without issue")
+	}
+	m = updateModel(t, m, keyRune('o'))
+	if len(opened) != 1 {
+		t.Fatalf("expected empty issue URL not to invoke opener, got %v", opened)
+	}
+}

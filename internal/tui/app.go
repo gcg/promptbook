@@ -313,6 +313,8 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 			saved, cancelled, cmd := m.settings.Update(msg)
 			if saved {
 				m.splitBP, m.sort, m.mode, m.statusMsg = m.settings.cfg.SplitBreakpoint, m.settings.cfg.DefaultSort, modeList, "✓ Settings saved"
+				m.viewer.repo = resolveDefaultRepo(m.settings.cfg.IssueRepo, m.loc.GitRoot)
+				m.viewer.rendered = false
 				m.resizeViewer()
 				m.rebuildVisible()
 				return m, nil

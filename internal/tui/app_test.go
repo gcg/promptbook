@@ -17,7 +17,7 @@ import (
 	"github.com/gcg/promptbook/internal/tui"
 )
 
-var ansiRegexp = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
+var ansiRegexp = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]|\x1b\]8;[^\x1b\a]*(\x1b\\|\a)`)
 
 func stripANSI(s string) string {
 	return ansiRegexp.ReplaceAllString(s, "")

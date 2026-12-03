@@ -139,6 +139,7 @@ func NewModel(st *store.Store, loc store.Location) Model {
 		issueStates:  map[string]IssueState{},
 		issuePending: map[string]bool{},
 	}
+	m.viewer.repo = resolveDefaultRepo("", loc.GitRoot)
 	if !loc.Exists {
 		m.mode, m.onboarding = modeOnboarding, NewOnboardingModel(loc)
 		m.onboarding.SetSize(m.width, m.height)
@@ -147,6 +148,7 @@ func NewModel(st *store.Store, loc store.Location) Model {
 	if st != nil {
 		if cfg, err := st.LoadConfig(); err == nil {
 			m.splitBP, m.sort = cfg.SplitBreakpoint, cfg.DefaultSort
+			m.viewer.repo = resolveDefaultRepo(cfg.IssueRepo, loc.GitRoot)
 		}
 	}
 	m.reload()

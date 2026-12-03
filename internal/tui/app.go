@@ -34,7 +34,10 @@ const (
 	FilterCompleted FilterMode = "completed"
 )
 
-const planBookGlyph = "\uf02d"
+const (
+	planBookGlyph     = "\uf02d"
+	doubleClickWindow = 400 * time.Millisecond
+)
 
 const (
 	modeList viewMode = iota
@@ -83,6 +86,10 @@ type Model struct {
 	issueFetcher           IssueStateFetcher
 	issueStates            map[string]IssueState
 	issuePending           map[string]bool
+	now                    func() time.Time
+	lastClickPromptID      string
+	lastClickX, lastClickY int
+	lastClickAt            time.Time
 }
 
 func Run(loc store.Location) error {
@@ -149,6 +156,23 @@ func (m Model) WithIssueStateFetcher(fn IssueStateFetcher) Model {
 	return m
 }
 
+func (m Model) WithClock(fn func() time.Time) Model {
+	m.now = fn
+	return m
+}
+
+func (m Model) nowTime() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
+}
+
+func (m *Model) resetClickTracking() {
+	m.lastClickPromptID = ""
+	m.lastClickAt = time.Time{}
+}
+
 func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
 func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
 func (m Model) IsPreviewFocused() bool         { return m.focusPreview }
@@ -200,6 +224,7 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, waitForWatch(m.watchCh)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.resetClickTracking()
 		if m.mode == modeEditor {
 			m.editor.SetSize(m.width, m.height)
 		}
@@ -333,6 +358,9 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+		return m.updateMouseLeftClick(msg)
+	}
 	if msg.Button != tea.MouseButtonWheelUp && msg.Button != tea.MouseButtonWheelDown {
 		return m, nil
 	}
@@ -342,6 +370,7 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.viewer.vp, cmd = m.viewer.vp.Update(msg)
 		return m, cmd
 	case modeList:
+		m.resetClickTracking()
 		if m.IsSplitPane() {
 			leftW, _ := m.splitWidths()
 			if msg.X > leftW {
@@ -360,7 +389,88 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) updateMouseLeftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.mode != modeList || m.width < minTermWidth || m.height < minTermHeight {
+		return m, nil
+	}
+	paneH := max(4, m.height-1)
+	if msg.Y < 0 || msg.Y >= paneH {
+		m.resetClickTracking()
+		return m, nil
+	}
+	if m.IsSplitPane() {
+		leftW, _ := m.splitWidths()
+		if msg.X > leftW && msg.X < m.width {
+			m.resetClickTracking()
+			if m.selectedPrompt() != nil {
+				m.focusPreview = true
+			}
+			return m, nil
+		}
+		if msg.X < 0 || msg.X >= leftW {
+			m.resetClickTracking()
+			return m, nil
+		}
+		m.focusPreview = false
+		if msg.X <= 0 || msg.X >= leftW-1 {
+			m.resetClickTracking()
+			return m, nil
+		}
+		now := m.nowTime()
+		withinWindow := !m.lastClickAt.IsZero() && now.Sub(m.lastClickAt) <= doubleClickWindow
+		if withinWindow && msg.X == m.lastClickX && msg.Y == m.lastClickY && m.lastClickPromptID != "" {
+			if sel := m.selectedPrompt(); sel != nil && sel.ID == m.lastClickPromptID {
+				m.statusMsg = ""
+				m.openSelectedViewer()
+				return m, nil
+			}
+		}
+		idx, ok := m.listRowAtY(msg.Y)
+		if !ok {
+			m.resetClickTracking()
+			return m, nil
+		}
+		clickedID := m.visible[idx].ID
+		if withinWindow && clickedID == m.lastClickPromptID {
+			m.statusMsg = ""
+			m.cursor = idx
+			m.openSelectedViewer()
+			return m, nil
+		}
+		m.statusMsg = ""
+		m.cursor = idx
+		m.syncViewer()
+		m.lastClickPromptID = clickedID
+		m.lastClickX, m.lastClickY = msg.X, msg.Y
+		m.lastClickAt = now
+		return m, nil
+	}
+	if msg.X <= 0 || msg.X >= m.width-1 {
+		m.resetClickTracking()
+		return m, nil
+	}
+	if idx, ok := m.listRowAtY(msg.Y); ok {
+		m.statusMsg = ""
+		m.cursor = idx
+		m.openSelectedViewer()
+	} else {
+		m.resetClickTracking()
+	}
+	return m, nil
+}
+
+func (m *Model) openSelectedViewer() {
+	m.resetClickTracking()
+	if m.selectedPrompt() == nil {
+		return
+	}
+	m.mode = modeViewer
+	m.resizeViewer()
+	m.syncViewer()
+}
+
 func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	m.resetClickTracking()
 	m.statusMsg = ""
 	k := msg.String()
 	if m.focusPreview && m.IsSplitPane() {
@@ -371,11 +481,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.focusPreview = false
 			return m, nil
 		case "enter":
-			if m.selectedPrompt() != nil {
-				m.mode = modeViewer
-				m.resizeViewer()
-				m.syncViewer()
-			}
+			m.openSelectedViewer()
 			return m, nil
 		}
 		return m.updateViewerKeys(msg)
@@ -395,11 +501,7 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.syncViewer()
 	case "enter":
-		if m.selectedPrompt() != nil {
-			m.mode = modeViewer
-			m.resizeViewer()
-			m.syncViewer()
-		}
+		m.openSelectedViewer()
 	case "esc":
 		if m.searchQuery != "" {
 			m.searchQuery = ""
@@ -753,6 +855,7 @@ func (m Model) View() string {
 		helpBody := strings.Join([]string{
 			styleSection.Render("NAVIGATION"),
 			"  j/k, ↑/↓   move selection or scroll viewer (mouse wheel supported)",
+			"  click      select item (or open in narrow); double-click opens viewer",
 			"  g / G      jump to top / bottom of viewer",
 			"  tab        switch active pane (split-pane)",
 			"  enter      open full-screen scrollable viewer",
@@ -797,23 +900,15 @@ func (m Model) View() string {
 	return body + "\n" + m.renderFooter()
 }
 
-func (m Model) renderList(width, height int) string {
-	sub := styleMuted.Render("filter:") + styleCyan.Render(string(m.filter)) +
-		"  " + styleMuted.Render("sort:") + styleCyan.Render(string(m.sort))
-	if m.searchQuery != "" {
-		sub += "  " + styleAccent.Render("/"+m.searchQuery)
-	}
-	headerLines := []string{sub, ""}
-	listH := max(1, height-len(headerLines))
+type listEntry struct {
+	promptIdx int
+	label     string
+}
 
+func (m Model) visibleListEntries(listH int) []listEntry {
 	if len(m.visible) == 0 {
-		msg := "No prompts match the current filter."
-		if len(m.all) == 0 {
-			msg = "No prompts yet — press n to create one."
-		}
-		return strings.Join(append(headerLines, styleMuted.Render(msg)), "\n")
+		return nil
 	}
-
 	openCount, doneCount := 0, 0
 	for _, p := range m.visible {
 		if p.Status == model.StatusDone {
@@ -821,11 +916,6 @@ func (m Model) renderList(width, height int) string {
 		} else {
 			openCount++
 		}
-	}
-
-	type listEntry struct {
-		promptIdx int
-		label     string
 	}
 	entries, cursorLine := make([]listEntry, 0, len(m.visible)+4), 0
 	var lastDone bool
@@ -846,12 +936,46 @@ func (m Model) renderList(width, height int) string {
 		}
 		entries = append(entries, listEntry{promptIdx: i})
 	}
-
 	if listH > 0 && len(entries) > listH {
 		start := min(max(0, cursorLine-listH/2), len(entries)-listH)
 		entries = entries[start : start+listH]
 	}
+	return entries
+}
 
+func (m Model) listRowAtY(y int) (int, bool) {
+	const listStartY = 3 // Y=0 top border, Y=1 filter/sort header, Y=2 blank line
+	paneH := max(4, m.height-1)
+	if y < listStartY || y >= paneH-1 {
+		return -1, false
+	}
+	listH := max(1, (paneH-2)-2)
+	entries := m.visibleListEntries(listH)
+	idx := y - listStartY
+	if idx < 0 || idx >= len(entries) || entries[idx].promptIdx < 0 {
+		return -1, false
+	}
+	return entries[idx].promptIdx, true
+}
+
+func (m Model) renderList(width, height int) string {
+	sub := styleMuted.Render("filter:") + styleCyan.Render(string(m.filter)) +
+		"  " + styleMuted.Render("sort:") + styleCyan.Render(string(m.sort))
+	if m.searchQuery != "" {
+		sub += "  " + styleAccent.Render("/"+m.searchQuery)
+	}
+	headerLines := []string{sub, ""}
+	listH := max(1, height-len(headerLines))
+
+	if len(m.visible) == 0 {
+		msg := "No prompts match the current filter."
+		if len(m.all) == 0 {
+			msg = "No prompts yet — press n to create one."
+		}
+		return strings.Join(append(headerLines, styleMuted.Render(msg)), "\n")
+	}
+
+	entries := m.visibleListEntries(listH)
 	lines, now := make([]string, 0, len(entries)), time.Now()
 	for _, e := range entries {
 		if e.promptIdx < 0 {

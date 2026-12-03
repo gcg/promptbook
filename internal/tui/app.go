@@ -853,6 +853,7 @@ func (m Model) View() string {
 		helpBody := strings.Join([]string{
 			styleSection.Render("NAVIGATION"),
 			"  j/k, ↑/↓   move selection or scroll viewer (mouse wheel supported)",
+			"  click      select item (or open in narrow); double-click opens viewer",
 			"  g / G      jump to top / bottom of viewer",
 			"  tab        switch active pane (split-pane)",
 			"  enter      open full-screen scrollable viewer",

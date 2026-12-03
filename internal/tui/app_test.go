@@ -1096,3 +1096,17 @@ func TestMouseDoubleClickResetOnRightPaneOrKeyPress(t *testing.T) {
 		t.Fatalf("expected keyboard navigation to reset double-click tracking")
 	}
 }
+
+func TestHelpOverlayDocumentsMouseClick(t *testing.T) {
+	st, loc := setupTestStore(t)
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 28})
+	m = updateModel(t, m, keyRune('?'))
+
+	view := stripANSI(m.View())
+	for _, want := range []string{"click", "double-click"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("expected help overlay to mention %q, got:\n%s", want, view)
+		}
+	}
+}

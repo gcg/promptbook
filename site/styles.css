@@ -469,8 +469,8 @@ pre {
 }
 
 .pill-issue {
-  background: rgba(63, 185, 80, 0.16);
-  color: #56d364;
+  background: rgba(126, 198, 153, 0.16);
+  color: var(--accent-green);
 }
 
 .pill-issue[hidden] {
@@ -649,6 +649,7 @@ pre {
 .section-head code,
 .panel-note code,
 .feature-item code,
+.skill-highlights code,
 .skill-path-note code,
 .ordered-specs code {
   font-size: 0.9em;

@@ -22,6 +22,8 @@ Promptbook lets you jot down rich Markdown prompts, follow-up tasks, and agent i
 
 ![Promptbook TUI — Implementation Plans](docs/screenshots/tui-plans-dark.png)
 
+In the viewer, GitHub references (`#123`, `owner/repo#123`, and full issue/PR URLs) are clickable [OSC 8 hyperlinks](https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda) in supporting terminals (Ghostty, iTerm2, WezTerm, kitty). Bare `#123` resolves against `issue_repo` or, if unset, the `origin` GitHub remote. Because the TUI captures the mouse, use **Shift+click** (Ghostty) or your terminal's link modifier to open them.
+
 ### In-App Markdown Editor
 
 ![Promptbook TUI — In-App Markdown Editor](docs/screenshots/tui-editor-dark.png)

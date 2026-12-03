@@ -49,6 +49,7 @@ type promptViewer struct {
 	lastUpdated    time.Time
 	lastIssueState IssueState
 	rendered       bool
+	repo           string // default "owner/name" for bare #N links
 }
 
 func (v *promptViewer) setSize(w, h int) {
@@ -121,7 +122,7 @@ func (v *promptViewer) renderPrompt(p model.Prompt, issueState IssueState) strin
 	}
 	chips = append(chips, statusChip)
 	if ref := formatIssueRef(p.Issue); ref != "" {
-		chip := styleCyan.Render(ref)
+		chip := hyperlink(strings.TrimSpace(p.Issue), styleCyan.Render(ref))
 		switch issueState {
 		case IssueStateOpen:
 			chip += " " + styleSuccess.Render("(open)")
@@ -133,7 +134,7 @@ func (v *promptViewer) renderPrompt(p model.Prompt, issueState IssueState) strin
 
 	body := styleMuted.Render("(no description)") + "\n"
 	if trimmed := strings.TrimSpace(p.Body); trimmed != "" {
-		body = v.renderMarkdown(trimmed, max(16, v.width-1))
+		body = linkifyRefs(v.renderMarkdown(trimmed, max(16, v.width-1)), v.repo)
 	}
 
 	actHeader := styleSection.Render(fmt.Sprintf("ACTIVITY (%d)", len(p.History)))
@@ -143,7 +144,6 @@ func (v *promptViewer) renderPrompt(p model.Prompt, issueState IssueState) strin
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n%s\n%s\n", strings.Join(chips, sep), body, actHeader)
 	if len(p.History) == 0 {
 		b.WriteString(styleMuted.Render("  (no activity)") + "\n")
 	}
@@ -165,7 +165,7 @@ func (v *promptViewer) renderPrompt(p model.Prompt, issueState IssueState) strin
 			b.WriteString(styleMuted.Render("    "+l) + "\n")
 		}
 	}
-	return b.String()
+	return fmt.Sprintf("%s\n\n%s\n%s\n", strings.Join(chips, sep), body, actHeader) + linkifyRefs(b.String(), v.repo)
 }
 
 func wrapPlainLines(s string, width int) []string {

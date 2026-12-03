@@ -139,6 +139,7 @@ func NewModel(st *store.Store, loc store.Location) Model {
 		issueStates:  map[string]IssueState{},
 		issuePending: map[string]bool{},
 	}
+	m.viewer.repo = resolveDefaultRepo("", loc.GitRoot)
 	if !loc.Exists {
 		m.mode, m.onboarding = modeOnboarding, NewOnboardingModel(loc)
 		m.onboarding.SetSize(m.width, m.height)
@@ -147,6 +148,7 @@ func NewModel(st *store.Store, loc store.Location) Model {
 	if st != nil {
 		if cfg, err := st.LoadConfig(); err == nil {
 			m.splitBP, m.sort = cfg.SplitBreakpoint, cfg.DefaultSort
+			m.viewer.repo = resolveDefaultRepo(cfg.IssueRepo, loc.GitRoot)
 		}
 	}
 	m.reload()
@@ -311,6 +313,8 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 			saved, cancelled, cmd := m.settings.Update(msg)
 			if saved {
 				m.splitBP, m.sort, m.mode, m.statusMsg = m.settings.cfg.SplitBreakpoint, m.settings.cfg.DefaultSort, modeList, "✓ Settings saved"
+				m.viewer.repo = resolveDefaultRepo(m.settings.cfg.IssueRepo, m.loc.GitRoot)
+				m.viewer.rendered = false
 				m.resizeViewer()
 				m.rebuildVisible()
 				return m, nil

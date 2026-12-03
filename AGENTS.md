@@ -16,7 +16,7 @@ internal/
   alias/                 # Shell alias installer with PATH/RC collision checks
   tui/                   # Responsive Bubble Tea TUI, Glamour viewer, in-app editor, fsnotify reload
 skills/promptbook/       # Bundled SKILL.md embedded via //go:embed
-docs/                    # Design specs and implementation plans
+docs/                    # TUI screenshots
 ```
 
 ## Go & Charm Conventions
@@ -53,3 +53,7 @@ Or via `Makefile`: `make test`, `make vet`, `make build`.
 - If a task exceeds the limit, split it into a sequence of PRs, each building and passing tests on its own. Propose the split plan before starting.
 - Pure mechanical changes (renames, formatting, dependency bumps) can be larger in their own PR and must say so in the title.
 - Exceptions require explicit user approval before writing code, the `large-pr-approved` label, no unapproved behavior changes, and a review guide in the PR description.
+
+## Plans
+
+- Ignore default plan folders (such as `docs/superpowers/plans/`). Use the `promptbook` skill to store implementation plans in `.promptbook/plans/` and mirror them to GitHub issues.

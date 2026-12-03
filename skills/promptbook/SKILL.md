@@ -35,7 +35,28 @@ Replace `<self>` with your agent name (for example `claude`, `agy`, `codex`, `ge
 
 ## Other Useful Commands
 
-- `promptbook list --status=all` — list open and completed prompts (supports `--priority`, `--due-only`, `--due-now`)
-- `promptbook reopen <id> --actor=<self>` — reopen a completed prompt
-- `promptbook log <id>` — inspect a prompt's audit history
+- `promptbook list --status=all` — list open and completed prompts and plans (supports `--kind=all|prompt|plan`, `--priority`, `--due-only`, `--due-now`)
+- `promptbook reopen <id> --actor=<self>` — reopen a completed prompt (`open`) or plan (`active`)
+- `promptbook log <id>` — inspect an item's audit history
 - Add `--json` to any command for structured machine-readable output, or `-C <dir>` to target another workspace.
+
+## Implementation Plans & GitHub Issues
+
+When creating or executing an implementation plan (manually or via `superpowers:writing-plans`), store it in `.promptbook/plans/` via `promptbook plan` instead of `docs/superpowers/plans/` or `tasks/`, and mirror all updates to a linked GitHub issue:
+
+1. **Resolve the target GitHub repo:**
+   ```sh
+   promptbook plan config --json
+   ```
+   If `issue_repo` is non-empty (e.g. `poltio/issues`), pass `--repo <issue_repo>` to `gh`; otherwise omit `--repo` so `gh` targets the current git repository.
+2. **Create the GitHub issue and local plan:**
+   - Create the issue with label `agent-plan` (creating the label if missing, or using the GitHub REST API if `gh` is unavailable) containing the full plan Markdown body.
+   - Save the local plan with the full issue URL:
+     ```sh
+     promptbook plan add --title "Plan title" --issue "https://github.com/owner/repo/issues/42" --actor=<self> --body "Full plan Markdown"
+     ```
+3. **Keep local plan and GitHub issue in sync:**
+   - **Start work:** `promptbook plan start <id> --actor=<self> --note "Starting implementation"` and post the matching note as a comment on the GitHub issue.
+   - **Update plan:** `promptbook plan update <id> --body "..." --actor=<self> --note "Summary"` and update the issue body (`gh issue edit`) plus post a comment with the activity note.
+   - **Finish work:** `promptbook done <id> --actor=<self> --note "Summary"` and post the closing summary comment + `gh issue close`.
+   - **Reopen:** `promptbook reopen <id> --actor=<self> --note "Reason"` and reopen the issue (`gh issue reopen`) with a comment.

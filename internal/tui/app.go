@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/url"
@@ -79,6 +80,9 @@ type Model struct {
 	lastDirSig             string
 	clipWriter             io.Writer
 	urlOpener              func(string) error
+	issueFetcher           IssueStateFetcher
+	issueStates            map[string]IssueState
+	issuePending           map[string]bool
 }
 
 func Run(loc store.Location) error {
@@ -115,8 +119,10 @@ func NewModel(st *store.Store, loc store.Location) Model {
 		sort:        model.SortDefault,
 		width:       80,
 		height:      24,
-		splitBP:     splitPaneBreakpoint,
-		clipWriter:  os.Stdout,
+		splitBP:      splitPaneBreakpoint,
+		clipWriter:   os.Stdout,
+		issueStates:  map[string]IssueState{},
+		issuePending: map[string]bool{},
 	}
 	if !loc.Exists {
 		m.mode, m.onboarding = modeOnboarding, NewOnboardingModel(loc)
@@ -138,6 +144,11 @@ func (m Model) WithURLOpener(fn func(string) error) Model {
 	return m
 }
 
+func (m Model) WithIssueStateFetcher(fn IssueStateFetcher) Model {
+	m.issueFetcher = fn
+	return m
+}
+
 func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
 func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
 func (m Model) IsPreviewFocused() bool         { return m.focusPreview }
@@ -150,6 +161,31 @@ func (m Model) ViewerWidth() int               { return m.viewer.width }
 func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(nil), m.visible...) }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if im, ok := msg.(IssueStateMsg); ok {
+		if m.issuePending != nil {
+			delete(m.issuePending, im.URL)
+		}
+		if m.issueStates != nil {
+			m.issueStates[im.URL] = im.State
+		}
+		m.syncViewer()
+		return m, nil
+	}
+	next, cmd := m.updateCore(msg)
+	nm, ok := next.(Model)
+	if !ok {
+		return next, cmd
+	}
+	if fetchCmd := nm.maybeFetchIssueState(); fetchCmd != nil {
+		if cmd == nil {
+			return nm, fetchCmd
+		}
+		return nm, tea.Batch(cmd, fetchCmd)
+	}
+	return nm, cmd
+}
+
+func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case PromptsChangedMsg:
 		if m.store != nil && m.mode != modeOnboarding {
@@ -617,7 +653,44 @@ func (m *Model) selectedPrompt() *model.Prompt {
 
 func (m *Model) syncViewer() {
 	if m.IsSplitPane() || m.mode == modeViewer {
-		m.viewer.setPrompt(m.selectedPrompt())
+		p := m.selectedPrompt()
+		var st IssueState
+		if p != nil && m.issueStates != nil {
+			st = m.issueStates[strings.TrimSpace(p.Issue)]
+		}
+		m.viewer.setPrompt(p, st)
+	}
+}
+
+func (m *Model) maybeFetchIssueState() tea.Cmd {
+	if !m.IsSplitPane() && m.mode != modeViewer {
+		return nil
+	}
+	p := m.selectedPrompt()
+	if p == nil {
+		return nil
+	}
+	issueURL := strings.TrimSpace(p.Issue)
+	if _, _, _, ok := ParseGitHubIssueURL(issueURL); !ok {
+		return nil
+	}
+	if m.issueStates != nil {
+		if _, cached := m.issueStates[issueURL]; cached {
+			return nil
+		}
+	}
+	if m.issuePending != nil && m.issuePending[issueURL] {
+		return nil
+	}
+	if m.issuePending != nil {
+		m.issuePending[issueURL] = true
+	}
+	fetcher := m.issueFetcher
+	if fetcher == nil {
+		fetcher = defaultIssueStateFetcher()
+	}
+	return func() tea.Msg {
+		return IssueStateMsg{URL: issueURL, State: fetcher(context.Background(), issueURL)}
 	}
 }
 

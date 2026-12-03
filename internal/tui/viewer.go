@@ -42,34 +42,40 @@ func getMarkdownRenderer(wrap int) *glamour.TermRenderer {
 }
 
 type promptViewer struct {
-	vp          viewport.Model
-	width       int
-	lastW       int
-	lastID      string
-	lastUpdated time.Time
-	rendered    bool
+	vp             viewport.Model
+	width          int
+	lastW          int
+	lastID         string
+	lastUpdated    time.Time
+	lastIssueState IssueState
+	rendered       bool
 }
 
 func (v *promptViewer) setSize(w, h int) {
 	v.width, v.vp.Width, v.vp.Height = max(10, w), max(10, w), max(4, h)
 }
 
-func (v *promptViewer) setPrompt(p *model.Prompt) {
+func (v *promptViewer) setPrompt(p *model.Prompt, issueState IssueState) {
 	var id string
 	var updated time.Time
 	if p != nil {
 		id, updated = p.ID, p.UpdatedAt
 	}
-	if v.rendered && v.lastID == id && v.lastUpdated.Equal(updated) && v.lastW == v.width {
+	if v.rendered && v.lastID == id && v.lastUpdated.Equal(updated) && v.lastW == v.width && v.lastIssueState == issueState {
 		return
 	}
-	v.lastID, v.lastUpdated, v.lastW, v.rendered = id, updated, v.width, true
+	sameItem := v.rendered && v.lastID == id
+	v.lastID, v.lastUpdated, v.lastW, v.lastIssueState, v.rendered = id, updated, v.width, issueState, true
 	if p == nil {
 		v.vp.SetContent(styleMuted.Render("No prompt selected."))
 	} else {
-		v.vp.SetContent(v.renderPrompt(*p))
+		v.vp.SetContent(v.renderPrompt(*p, issueState))
 	}
-	v.vp.GotoTop()
+	if !sameItem {
+		v.vp.GotoTop()
+	} else {
+		v.vp.SetYOffset(v.vp.YOffset)
+	}
 }
 
 func (v *promptViewer) scrollMeta(id string) string {
@@ -83,7 +89,7 @@ func (v *promptViewer) scrollMeta(id string) string {
 	return styleMuted.Render(id)
 }
 
-func (v *promptViewer) renderPrompt(p model.Prompt) string {
+func (v *promptViewer) renderPrompt(p model.Prompt, issueState IssueState) string {
 	now := time.Now()
 	sep := styleMuted.Render("  ·  ")
 	var statusChip string
@@ -115,7 +121,14 @@ func (v *promptViewer) renderPrompt(p model.Prompt) string {
 	}
 	chips = append(chips, statusChip)
 	if ref := formatIssueRef(p.Issue); ref != "" {
-		chips = append(chips, styleCyan.Render(ref))
+		chip := styleCyan.Render(ref)
+		switch issueState {
+		case IssueStateOpen:
+			chip += " " + styleSuccess.Render("(open)")
+		case IssueStateClosed:
+			chip += " " + styleMuted.Render("(closed)")
+		}
+		chips = append(chips, chip)
 	}
 
 	body := styleMuted.Render("(no description)") + "\n"

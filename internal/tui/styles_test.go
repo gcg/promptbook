@@ -38,12 +38,12 @@ func TestMarkdownUsesNativeANSIPalette(t *testing.T) {
 	t.Cleanup(func() { lipgloss.SetHasDarkBackground(origDark) })
 
 	lipgloss.SetHasDarkBackground(true)
-	v.setPrompt(&p)
+	v.setPrompt(&p, IssueStateUnknown)
 	darkView := v.vp.View()
 
 	lipgloss.SetHasDarkBackground(false)
 	v.rendered = false
-	v.setPrompt(&p)
+	v.setPrompt(&p, IssueStateUnknown)
 	lightView := v.vp.View()
 
 	if darkView != lightView {

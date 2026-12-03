@@ -120,3 +120,31 @@ func TestCodecUnmarshalErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCodecPlanRoundTripAndLegacyDefaults(t *testing.T) {
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	plan := NewPlan("x9y8z7", "Add OAuth PKCE", "## Steps\n1. Do thing", "https://github.com/poltio/issues/issues/42", "claude", now)
+	raw, err := MarshalPrompt(plan)
+	if err != nil {
+		t.Fatalf("MarshalPrompt: %v", err)
+	}
+	if !strings.Contains(string(raw), "kind: plan\n") {
+		t.Fatalf("expected 'kind: plan' in frontmatter, got:\n%s", string(raw))
+	}
+	got, err := UnmarshalPrompt(raw)
+	if err != nil {
+		t.Fatalf("UnmarshalPrompt: %v", err)
+	}
+	if got.Kind != KindPlan || !got.IsPlan() || got.Status != StatusPending || got.Issue != "https://github.com/poltio/issues/issues/42" {
+		t.Fatalf("unexpected plan round-trip: %+v", got)
+	}
+
+	legacy := "---\nid: a1b2c3\ntitle: Old task\npriority: normal\nstatus: open\ncreated_at: 2026-11-30T12:00:00Z\nupdated_at: 2026-11-30T12:00:00Z\n---\n\nBody\n"
+	gotLegacy, err := UnmarshalPrompt([]byte(legacy))
+	if err != nil {
+		t.Fatalf("UnmarshalPrompt legacy: %v", err)
+	}
+	if gotLegacy.EffectiveKind() != KindPrompt || gotLegacy.IsPlan() || gotLegacy.Issue != "" || !gotLegacy.IsOpen() || gotLegacy.IsDone() {
+		t.Fatalf("unexpected legacy defaults: %+v", gotLegacy)
+	}
+}

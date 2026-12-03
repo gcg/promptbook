@@ -216,3 +216,17 @@ func TestSortPromptsOtherModes(t *testing.T) {
 		}
 	})
 }
+
+func TestSortPromptsTreatsPendingAndActiveAsUnfinished(t *testing.T) {
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	done := NewPlan("d1", "Done plan", "", "", "claude", now)
+	done.Status = StatusDone
+	pending := NewPlan("p1", "Pending plan", "", "", "claude", now)
+	active := NewPlan("a1", "Active plan", "", "", "claude", now)
+	active.Status = StatusActive
+	items := []Prompt{done, pending, active}
+	SortPrompts(items, SortDefault, now)
+	if items[len(items)-1].ID != "d1" {
+		t.Fatalf("expected done plan last, got order: %s, %s, %s", items[0].ID, items[1].ID, items[2].ID)
+	}
+}

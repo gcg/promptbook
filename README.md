@@ -138,9 +138,11 @@ promptbook skill print
 ```text
 .promptbook/
 ├── .gitignore                          # Contains "*" when local-only; removed when git-tracked
-├── config.yaml                         # split_breakpoint (default: 110), default_sort (default)
-└── prompts/
-    └── 20261130-a1b2c3-fix-auth-race.md
+├── config.yaml                         # split_breakpoint (default: 110), default_sort (default), issue_repo (optional)
+├── prompts/
+│   └── 20261130-a1b2c3-fix-auth-race.md
+└── plans/
+    └── 2026-12-03-x9y8z7-add-oauth-pkce.md
 ```
 
 ### Prompt File Format
@@ -195,14 +197,15 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `Enter` | Open full-screen scrollable viewer |
 | `Esc` | Back to list / unfocus preview / clear active search |
 | `n` / `e` | Create new prompt / edit selected prompt |
-| `Space` | Toggle selected prompt between `open` and `done` |
+| `Space` | Toggle task `open` / `done`, or step plan `pending` → `active` → `done` (with confirmation) |
 | `p` | Cycle priority (`normal` → `high` → `low`) inline |
 | `y` | Copy selected prompt body to clipboard (OS clipboard + OSC 52 for tmux/SSH) |
+| `o` | Open linked GitHub issue in browser (detail viewer / focused preview) |
 | `d` | Delete selected prompt (`y`/`n` confirmation) |
-| `f` | Cycle filter (`all` → `open` → `agent` → `priority`) |
+| `f` | Cycle filter (`all` → `tasks` → `plans` → `open` → `due` → `completed`) |
 | `s` | Cycle sort (`default` → `priority` → `created` → `updated`) |
 | `/` | Live search across title, body, agent, and ID (`Enter` apply, `Esc` clear) |
-| `,` | Open settings (git tracking, split breakpoint, default sort) |
+| `,` | Open settings (git tracking, split breakpoint, default sort, issue repo) |
 | `?` | Toggle keybindings help |
 | `q` / `Ctrl+C` | Quit |
 
@@ -244,7 +247,12 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `promptbook` | Launch interactive TUI (or list open prompts when `--agent=<name>` is passed) |
 | `promptbook init` | Initialize `.promptbook/` (`--git-ignore` default, `--git-track`) |
 | `promptbook add` | Add a prompt (`--title` required, `--body` or stdin, `--priority=high\|normal\|low`, `--due`, `--agent`, `--actor`, `--git-track`) |
-| `promptbook list` | List prompts (`--status=open\|done\|all`, `--priority`, `--due-only`, `--due-now`, `--agent`) |
+| `promptbook list` | List prompts and plans (`--status=open\|pending\|active\|done\|all`, `--kind=all\|prompt\|plan`, `--priority`, `--due-only`, `--due-now`, `--agent`) |
+| `promptbook plan enable` | Configure `issue_repo` (`--issue-repo=owner/repo`) and print the `AGENTS.md` override snippet |
+| `promptbook plan config` | Print effective workspace planning settings (`issue_repo`) |
+| `promptbook plan add` | Add an implementation plan in `.promptbook/plans/` (`--title` required, `--body` or stdin, `--issue <url>`, `--priority`, `--due`, `--agent`, `--actor`) |
+| `promptbook plan start <id>` | Mark a plan `active` (`--actor`, `--note`) |
+| `promptbook plan update <id>` | Update a plan's title, body (flag or stdin), issue URL, priority, due, or agent (`--actor`, `--note`) |
 | `promptbook show <id>` | Display full prompt metadata and Markdown body |
 | `promptbook done <id>` | Mark prompt completed (`--actor`, `--note`) |
 | `promptbook reopen <id>` | Reopen a completed prompt (`--actor`, `--note`) |

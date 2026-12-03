@@ -16,6 +16,7 @@ const DefaultSplitBreakpoint = 110
 type Config struct {
 	SplitBreakpoint int            `yaml:"split_breakpoint"`
 	DefaultSort     model.SortMode `yaml:"default_sort"`
+	IssueRepo       string         `yaml:"issue_repo,omitempty"`
 }
 
 func DefaultConfig() Config {
@@ -29,6 +30,7 @@ func (c *Config) applyDefaults() {
 	if c.DefaultSort == "" {
 		c.DefaultSort = model.SortDefault
 	}
+	c.IssueRepo = strings.TrimSpace(c.IssueRepo)
 }
 
 func (s *Store) configPath() string    { return filepath.Join(s.dir, "config.yaml") }

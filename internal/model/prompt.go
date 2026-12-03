@@ -15,11 +15,20 @@ const (
 	PriorityHigh   Priority = "high"
 )
 
+type Kind string
+
+const (
+	KindPrompt Kind = "prompt"
+	KindPlan   Kind = "plan"
+)
+
 type Status string
 
 const (
-	StatusOpen Status = "open"
-	StatusDone Status = "done"
+	StatusOpen    Status = "open"
+	StatusPending Status = "pending"
+	StatusActive  Status = "active"
+	StatusDone    Status = "done"
 )
 
 type SortMode string
@@ -40,11 +49,13 @@ type HistoryEntry struct {
 
 type Prompt struct {
 	ID        string         `json:"id"`
+	Kind      Kind           `json:"kind,omitempty"`
 	Title     string         `json:"title"`
 	Body      string         `json:"body"`
 	Priority  Priority       `json:"priority"`
 	Agent     string         `json:"agent"`
 	Due       *time.Time     `json:"due"`
+	Issue     string         `json:"issue,omitempty"`
 	Status    Status         `json:"status"`
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
@@ -54,6 +65,7 @@ type Prompt struct {
 func NewPrompt(id, title, body, actor string, now time.Time) Prompt {
 	p := Prompt{
 		ID:        id,
+		Kind:      KindPrompt,
 		Title:     title,
 		Body:      body,
 		Priority:  PriorityNormal,
@@ -64,6 +76,33 @@ func NewPrompt(id, title, body, actor string, now time.Time) Prompt {
 	p.AppendHistory(actor, "created", "", now)
 	return p
 }
+
+func NewPlan(id, title, body, issue, actor string, now time.Time) Prompt {
+	p := Prompt{
+		ID:        id,
+		Kind:      KindPlan,
+		Title:     title,
+		Body:      body,
+		Priority:  PriorityNormal,
+		Issue:     strings.TrimSpace(issue),
+		Status:    StatusPending,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	p.AppendHistory(actor, "created", "", now)
+	return p
+}
+
+func (p Prompt) EffectiveKind() Kind {
+	if p.Kind == "" {
+		return KindPrompt
+	}
+	return p.Kind
+}
+
+func (p Prompt) IsPlan() bool { return p.EffectiveKind() == KindPlan }
+func (p Prompt) IsDone() bool { return p.Status == StatusDone }
+func (p Prompt) IsOpen() bool { return !p.IsDone() }
 
 func (p *Prompt) AppendHistory(actor, action, detail string, now time.Time) {
 	p.History = append(p.History, HistoryEntry{
@@ -115,7 +154,7 @@ func compareDefault(a, b Prompt, now time.Time) int {
 }
 
 func compareByPriority(a, b Prompt) int {
-	da, db := a.Status == StatusDone, b.Status == StatusDone
+	da, db := a.IsDone(), b.IsDone()
 	if da != db {
 		if !da {
 			return -1
@@ -130,7 +169,7 @@ func compareByPriority(a, b Prompt) int {
 
 func defaultBucket(p Prompt, now time.Time) int {
 	switch {
-	case p.Status == StatusDone:
+	case p.IsDone():
 		return 3
 	case p.Due == nil:
 		return 2

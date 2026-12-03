@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"math"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -85,23 +86,37 @@ func (v *promptViewer) scrollMeta(id string) string {
 func (v *promptViewer) renderPrompt(p model.Prompt) string {
 	now := time.Now()
 	sep := styleMuted.Render("  ·  ")
-	statusChip := styleMuted.Render("○ open")
-	if p.Status == model.StatusDone {
+	var statusChip string
+	switch p.Status {
+	case model.StatusDone:
 		statusChip = styleSuccess.Render("✓ done")
+	case model.StatusActive:
+		statusChip = styleAccent.Render(planBookGlyph + " active")
+	case model.StatusPending:
+		statusChip = styleMuted.Render(planBookGlyph + " pending")
+	default:
+		statusChip = styleMuted.Render("○ open")
 	}
-	chips := []string{priorityLabel(p.Priority)}
+	var chips []string
+	if p.IsPlan() {
+		chips = append(chips, styleAccent.Render("plan"))
+	}
+	chips = append(chips, priorityLabel(p.Priority))
 	if p.Agent != "" {
 		chips = append(chips, styleCyan.Render("@"+p.Agent))
 	}
 	if p.Due != nil {
 		dueStr := "due: " + p.Due.Local().Format("2006-01-02 15:04")
-		if p.Status == model.StatusOpen && p.Due.Before(now) {
+		if p.IsOpen() && p.Due.Before(now) {
 			chips = append(chips, styleDanger.Render(dueStr+" (OVERDUE)"))
 		} else {
 			chips = append(chips, styleWarn.Render(dueStr))
 		}
 	}
 	chips = append(chips, statusChip)
+	if ref := formatIssueRef(p.Issue); ref != "" {
+		chips = append(chips, styleCyan.Render(ref))
+	}
 
 	body := styleMuted.Render("(no description)") + "\n"
 	if trimmed := strings.TrimSpace(p.Body); trimmed != "" {
@@ -155,6 +170,22 @@ func wrapPlainLines(s string, width int) []string {
 		out = append(out, strings.Split(ansi.Hardwrap(line, width, true), "\n")...)
 	}
 	return out
+}
+
+func formatIssueRef(rawURL string) string {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return ""
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) >= 4 && parts[2] == "issues" && parts[3] != "" {
+		return parts[0] + "/" + parts[1] + "#" + parts[3]
+	}
+	return rawURL
 }
 
 func (v *promptViewer) renderMarkdown(md string, wrap int) string {

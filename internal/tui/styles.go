@@ -233,7 +233,7 @@ func priorityLegend(width int) string {
 }
 
 func dueBadge(due *time.Time, status model.Status, now time.Time) string {
-	if due == nil || status != model.StatusOpen {
+	if due == nil || status == model.StatusDone {
 		return ""
 	}
 	if due.Before(now) {

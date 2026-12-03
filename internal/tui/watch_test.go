@@ -208,3 +208,26 @@ func TestWatcherIgnoresTempFiles(t *testing.T) {
 		// expected: no event emitted
 	}
 }
+
+func TestStartWatcherDirsWatchesPlansDir(t *testing.T) {
+	st, _ := setupTestStore(t)
+	ch, stop, err := tui.StartWatcherDirs([]string{st.PromptsDir(), st.PlansDir()}, 30*time.Millisecond)
+	if err != nil {
+		t.Fatalf("StartWatcherDirs: %v", err)
+	}
+	defer func() { _ = stop() }()
+
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	plan := model.NewPlan("pln001", "Watched plan", "body", "", "claude", now)
+	if err := st.Save(&plan); err != nil {
+		t.Fatalf("st.Save(plan): %v", err)
+	}
+	select {
+	case _, ok := <-ch:
+		if !ok {
+			t.Fatalf("watcher channel closed unexpectedly")
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("timed out waiting for PromptsChangedMsg after plan write")
+	}
+}

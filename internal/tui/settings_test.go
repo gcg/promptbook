@@ -109,3 +109,41 @@ func TestSettingsToggleGitIgnoreAndHint(t *testing.T) {
 		t.Fatalf("expected SortMode() == priority, got %s", m.SortMode())
 	}
 }
+
+func TestSettingsIssueRepoField(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), store.DirName)
+	st, err := store.Init(dir, true)
+	if err != nil {
+		t.Fatalf("store.Init: %v", err)
+	}
+	loc := store.Location{StoreDir: dir, WorkspaceDir: filepath.Dir(dir), Exists: true}
+
+	m := tui.NewModel(st, loc)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 100, Height: 28})
+	m = updateModel(t, m, keyRune(','))
+
+	// Navigate to field 3 (Issue repo) via 3 Tabs; focusing field 3 must return a blink Cmd.
+	var cmd tea.Cmd
+	for range 3 {
+		var next tea.Model
+		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+		m = next.(tui.Model)
+	}
+	if cmd == nil {
+		t.Fatalf("expected non-nil blink Cmd when focusing Issue repo textinput")
+	}
+	for _, r := range "poltio/issues" {
+		m = updateModel(t, m, keyRune(r))
+	}
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m.InSettings() {
+		t.Fatalf("expected InSettings() == false after Enter")
+	}
+	cfg, err := st.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if cfg.IssueRepo != "poltio/issues" {
+		t.Fatalf("expected saved IssueRepo poltio/issues, got %q", cfg.IssueRepo)
+	}
+}

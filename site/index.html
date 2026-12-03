@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Promptbook — Local Markdown Prompt Notebook &amp; Todo CLI/TUI</title>
   <meta name="description" content="A local, CWD-aware, Markdown-first prompt notebook and todo CLI/TUI for humans and AI coding agents sharing one .promptbook/ folder.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -259,14 +260,17 @@ promptbook alias --force         <span class="c-muted"># overwrite existing coll
 
         <div class="screenshot-frame">
           <div class="screenshot-toolbar">
-            <div class="theme-toggle" role="tablist" aria-label="TUI screenshot theme">
+            <div class="theme-toggle" role="tablist" aria-label="TUI screenshot views">
               <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-shot="dark">Dark Mode</button>
               <button type="button" class="tab-btn" role="tab" aria-selected="false" data-shot="light">Light Mode</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-shot="plans">Plans View</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-shot="editor">In-App Editor</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-shot="narrow">Narrow tmux</button>
             </div>
-            <span class="toolbar-caption">Adapts automatically to your terminal or tmux ANSI 0–15 theme — including over SSH.</span>
+            <span class="toolbar-caption" id="tui-shot-caption">Split-pane overview with active &amp; completed plans, multi-priority tasks, and live GitHub issue badges.</span>
           </div>
-          <figure class="shot-figure">
-            <img id="tui-shot-img" src="assets/tui-dark.png" alt="Promptbook Charm TUI in dark mode showing split-pane open prompts list and rendered Markdown preview with activity log" width="1376" height="768">
+          <figure class="shot-figure" id="tui-shot-figure">
+            <img id="tui-shot-img" src="assets/tui-dark.png" alt="Promptbook Charm TUI in dark mode showing active and completed plans, multi-priority tasks, and rendered Markdown preview with live GitHub issue badge" width="2208" height="1304">
           </figure>
         </div>
 
@@ -295,6 +299,16 @@ promptbook alias --force         <span class="c-muted"># overwrite existing coll
         <div class="section-head">
           <h2>Implementation Plans &amp; GitHub Issue Sync</h2>
           <p>Keep multi-step agent plans right beside your prompts in <code>.promptbook/plans/</code>, mirrored to GitHub issues with live status badges in the TUI.</p>
+        </div>
+
+        <div class="screenshot-frame">
+          <div class="screenshot-toolbar">
+            <span class="toolbar-badge">filter:plans</span>
+            <span class="toolbar-caption">Press <kbd>f</kbd> to isolate active and completed plans, inspect checklists, and press <kbd>o</kbd> to open the linked GitHub issue.</span>
+          </div>
+          <figure class="shot-figure">
+            <img src="assets/tui-plans-dark.png" alt="Promptbook TUI filtered to implementation plans showing 4 active plans, 5 completed plans, Markdown checklist, and live GitHub issue status badge" width="2208" height="1304">
+          </figure>
         </div>
 
         <div class="doc-grid-2">

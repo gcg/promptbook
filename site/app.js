@@ -71,11 +71,33 @@
   const SHOTS = {
     dark: {
       src: "assets/tui-dark.png",
-      alt: "Promptbook Charm TUI in dark mode showing split-pane open prompts list and rendered Markdown preview with activity log"
+      alt: "Promptbook Charm TUI in dark mode showing active and completed plans, multi-priority tasks, and rendered Markdown preview with live GitHub issue badge",
+      caption: "Split-pane overview with active & completed plans, multi-priority tasks, and live GitHub issue badges.",
+      narrow: false
     },
     light: {
       src: "assets/tui-light.png",
-      alt: "Promptbook Charm TUI in light mode showing split-pane open prompts list and rendered Markdown preview with activity log"
+      alt: "Promptbook Charm TUI in light mode showing active and completed plans, multi-priority tasks, due dates, and rendered Markdown task preview",
+      caption: "Adapts automatically to your terminal or tmux ANSI 0–15 light theme — including over SSH.",
+      narrow: false
+    },
+    plans: {
+      src: "assets/tui-plans-dark.png",
+      alt: "Promptbook Charm TUI filtered to implementation plans showing 4 active plans, 5 completed plans, and a plan checklist with live GitHub issue status",
+      caption: "Dedicated filter:plans view with book badges, active/completed lifecycle states, and live GitHub issue status.",
+      narrow: false
+    },
+    editor: {
+      src: "assets/tui-editor-dark.png",
+      alt: "Promptbook in-app Markdown editor showing live inline syntax highlighting for headings, lists, inline code, and fenced Go blocks",
+      caption: "Built-in Markdown editor with live inline syntax highlighting, priority selector, and agent autocomplete — never spawns $EDITOR.",
+      narrow: false
+    },
+    narrow: {
+      src: "assets/tui-narrow-dark.png",
+      alt: "Promptbook Charm TUI in narrow 74-column tmux split single-pane layout showing open and completed tasks and plans",
+      caption: "Collapses cleanly into a single-pane list below 110 columns for narrow vertical tmux splits beside your coding agent.",
+      narrow: true
     }
   };
 
@@ -198,9 +220,11 @@
     });
   });
 
-  // Dark / Light TUI screenshot switcher
+  // TUI screenshot gallery switcher
   const shotTabs = Array.from(document.querySelectorAll("[data-shot]"));
   const shotImg = document.getElementById("tui-shot-img");
+  const shotCaption = document.getElementById("tui-shot-caption");
+  const shotFigure = document.getElementById("tui-shot-figure");
 
   shotTabs.forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -216,6 +240,12 @@
 
       shotImg.src = shot.src;
       shotImg.alt = shot.alt;
+      if (shotCaption && shot.caption) {
+        shotCaption.textContent = shot.caption;
+      }
+      if (shotFigure) {
+        shotFigure.classList.toggle("is-narrow", Boolean(shot.narrow));
+      }
     });
   });
 })();

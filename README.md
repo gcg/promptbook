@@ -8,15 +8,27 @@
 
 Promptbook lets you jot down rich Markdown prompts, follow-up tasks, and agent instructions right inside your repository—while giving both **you** (a responsive Charm TUI) and **your AI agents** (a clean CLI + installable `SKILL.md`) live access to the exact same `.promptbook/` folder.
 
-### Dark Mode
+### Dark Mode — Split-Pane Overview
 
 ![Promptbook TUI — Dark Mode](docs/screenshots/tui-dark.png)
 
-### Light Mode
+### Light Mode — Task & Markdown Preview
 
 ![Promptbook TUI — Light Mode](docs/screenshots/tui-light.png)
 
 > Promptbook uses your terminal or tmux ANSI 0–15 palette for both chrome and Glamour Markdown, so it adapts automatically to dark and light themes—including inside tmux and over SSH.
+
+### Implementation Plans & Live GitHub Issue Badges
+
+![Promptbook TUI — Implementation Plans](docs/screenshots/tui-plans-dark.png)
+
+### In-App Markdown Editor
+
+![Promptbook TUI — In-App Markdown Editor](docs/screenshots/tui-editor-dark.png)
+
+### Narrow tmux Split (`< 110` cols)
+
+<img src="docs/screenshots/tui-narrow-dark.png" alt="Promptbook TUI — Narrow tmux Split" width="600" />
 
 ## Why Promptbook?
 

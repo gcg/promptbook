@@ -21,7 +21,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	var cmd *cobra.Command
 	launchTUI := func(store.Location) error { return cmd.Help() }
 	if f, ok := stdout.(*os.File); ok && term.IsTerminal(f.Fd()) && term.IsTerminal(os.Stdin.Fd()) {
-		launchTUI = tui.Run
+		launchTUI = func(loc store.Location) error { return tui.Run(loc, version) }
 	}
 	cmd = cli.NewRootCmd(cli.RootOptions{Version: version, Stdout: stdout, Stderr: stderr, Stdin: os.Stdin, LaunchTUI: launchTUI})
 	cmd.SetArgs(args)

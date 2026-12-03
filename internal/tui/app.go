@@ -224,6 +224,7 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, waitForWatch(m.watchCh)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.resetClickTracking()
 		if m.mode == modeEditor {
 			m.editor.SetSize(m.width, m.height)
 		}
@@ -369,6 +370,7 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.viewer.vp, cmd = m.viewer.vp.Update(msg)
 		return m, cmd
 	case modeList:
+		m.resetClickTracking()
 		if m.IsSplitPane() {
 			leftW, _ := m.splitWidths()
 			if msg.X > leftW {

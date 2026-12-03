@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/url"
@@ -79,6 +80,9 @@ type Model struct {
 	lastDirSig             string
 	clipWriter             io.Writer
 	urlOpener              func(string) error
+	issueFetcher           IssueStateFetcher
+	issueStates            map[string]IssueState
+	issuePending           map[string]bool
 }
 
 func Run(loc store.Location) error {
@@ -115,8 +119,10 @@ func NewModel(st *store.Store, loc store.Location) Model {
 		sort:        model.SortDefault,
 		width:       80,
 		height:      24,
-		splitBP:     splitPaneBreakpoint,
-		clipWriter:  os.Stdout,
+		splitBP:      splitPaneBreakpoint,
+		clipWriter:   os.Stdout,
+		issueStates:  map[string]IssueState{},
+		issuePending: map[string]bool{},
 	}
 	if !loc.Exists {
 		m.mode, m.onboarding = modeOnboarding, NewOnboardingModel(loc)
@@ -138,6 +144,11 @@ func (m Model) WithURLOpener(fn func(string) error) Model {
 	return m
 }
 
+func (m Model) WithIssueStateFetcher(fn IssueStateFetcher) Model {
+	m.issueFetcher = fn
+	return m
+}
+
 func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
 func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
 func (m Model) IsPreviewFocused() bool         { return m.focusPreview }
@@ -151,6 +162,15 @@ func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(ni
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case IssueStateMsg:
+		if m.issuePending != nil {
+			delete(m.issuePending, msg.URL)
+		}
+		if m.issueStates != nil {
+			m.issueStates[msg.URL] = msg.State
+		}
+		m.syncViewer()
+		return m, nil
 	case PromptsChangedMsg:
 		if m.store != nil && m.mode != modeOnboarding {
 			sig := dirsSig(m.store.PromptsDir(), m.store.PlansDir())
@@ -171,6 +191,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.settings.SetSize(m.width, m.height)
 		m.resizeViewer()
 		m.syncViewer()
+		return m, m.maybeFetchIssueState()
 	case tea.MouseMsg:
 		return m.updateMouse(msg)
 	case tea.KeyMsg:
@@ -358,11 +379,13 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.cursor = max(0, m.cursor-1)
 		}
 		m.syncViewer()
+		return m, m.maybeFetchIssueState()
 	case "enter":
 		if m.selectedPrompt() != nil {
 			m.mode = modeViewer
 			m.resizeViewer()
 			m.syncViewer()
+			return m, m.maybeFetchIssueState()
 		}
 	case "esc":
 		if m.searchQuery != "" {
@@ -617,7 +640,44 @@ func (m *Model) selectedPrompt() *model.Prompt {
 
 func (m *Model) syncViewer() {
 	if m.IsSplitPane() || m.mode == modeViewer {
-		m.viewer.setPrompt(m.selectedPrompt())
+		p := m.selectedPrompt()
+		var st IssueState
+		if p != nil && m.issueStates != nil {
+			st = m.issueStates[strings.TrimSpace(p.Issue)]
+		}
+		m.viewer.setPrompt(p, st)
+	}
+}
+
+func (m *Model) maybeFetchIssueState() tea.Cmd {
+	if !m.IsSplitPane() && m.mode != modeViewer {
+		return nil
+	}
+	p := m.selectedPrompt()
+	if p == nil {
+		return nil
+	}
+	issueURL := strings.TrimSpace(p.Issue)
+	if _, _, _, ok := ParseGitHubIssueURL(issueURL); !ok {
+		return nil
+	}
+	if m.issueStates != nil {
+		if _, cached := m.issueStates[issueURL]; cached {
+			return nil
+		}
+	}
+	if m.issuePending != nil && m.issuePending[issueURL] {
+		return nil
+	}
+	if m.issuePending != nil {
+		m.issuePending[issueURL] = true
+	}
+	fetcher := m.issueFetcher
+	if fetcher == nil {
+		fetcher = defaultIssueStateFetcher()
+	}
+	return func() tea.Msg {
+		return IssueStateMsg{URL: issueURL, State: fetcher(context.Background(), issueURL)}
 	}
 }
 

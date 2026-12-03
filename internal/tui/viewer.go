@@ -64,13 +64,18 @@ func (v *promptViewer) setPrompt(p *model.Prompt, issueState IssueState) {
 	if v.rendered && v.lastID == id && v.lastUpdated.Equal(updated) && v.lastW == v.width && v.lastIssueState == issueState {
 		return
 	}
+	sameItem := v.rendered && v.lastID == id
 	v.lastID, v.lastUpdated, v.lastW, v.lastIssueState, v.rendered = id, updated, v.width, issueState, true
 	if p == nil {
 		v.vp.SetContent(styleMuted.Render("No prompt selected."))
 	} else {
 		v.vp.SetContent(v.renderPrompt(*p, issueState))
 	}
-	v.vp.GotoTop()
+	if !sameItem {
+		v.vp.GotoTop()
+	} else {
+		v.vp.SetYOffset(v.vp.YOffset)
+	}
 }
 
 func (v *promptViewer) scrollMeta(id string) string {

@@ -100,3 +100,34 @@ func TestViewerAsyncIssueStateBadgeAndCaching(t *testing.T) {
 		t.Fatalf("expected fetcher called once (cached), got %d", calls.Load())
 	}
 }
+
+func TestIssueStateMsgPreservesViewerScrollAndFilterTriggersFetch(t *testing.T) {
+	now := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
+	task := model.NewPrompt("t01", "Top Task", "Body", "user", now)
+	longBody := strings.Repeat("line of plan content\n", 40) + "BOTTOM_MARKER_LINE"
+	plan := model.NewPlan("p01", "Long Plan", longBody, "https://github.com/poltio/issues/issues/99", "claude", now.Add(-time.Hour))
+	st, loc := setupTestStore(t, task, plan)
+
+	m := tui.NewModel(st, loc).WithIssueStateFetcher(func(_ context.Context, _ string) tui.IssueState {
+		return tui.IssueStateClosed
+	})
+	// Split-pane starts on Top Task (no issue); pressing 'f' twice (tasks -> plans) selects Long Plan and must trigger fetch.
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 20})
+	m = updateModel(t, m, keyRune('f')) // tasks
+	next, cmd := m.Update(keyRune('f')) // plans -> selects Long Plan
+	m = next.(tui.Model)
+	if cmd == nil {
+		t.Fatalf("expected filter switch to plans to trigger async issue state fetch")
+	}
+
+	// Open full-screen viewer, scroll to bottom, then deliver IssueStateMsg -> must stay at bottom.
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = updateModel(t, m, keyRune('G'))
+	if !strings.Contains(stripANSI(m.View()), "BOTTOM_MARKER_LINE") {
+		t.Fatalf("expected viewer at bottom before IssueStateMsg")
+	}
+	m = updateModel(t, m, cmd())
+	if !strings.Contains(stripANSI(m.View()), "BOTTOM_MARKER_LINE") {
+		t.Fatalf("expected IssueStateMsg to preserve viewer scroll position, got:\n%s", stripANSI(m.View()))
+	}
+}

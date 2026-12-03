@@ -161,16 +161,32 @@ func (m Model) ViewerWidth() int               { return m.viewer.width }
 func (m Model) VisiblePrompts() []model.Prompt { return append([]model.Prompt(nil), m.visible...) }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case IssueStateMsg:
+	if im, ok := msg.(IssueStateMsg); ok {
 		if m.issuePending != nil {
-			delete(m.issuePending, msg.URL)
+			delete(m.issuePending, im.URL)
 		}
 		if m.issueStates != nil {
-			m.issueStates[msg.URL] = msg.State
+			m.issueStates[im.URL] = im.State
 		}
 		m.syncViewer()
 		return m, nil
+	}
+	next, cmd := m.updateCore(msg)
+	nm, ok := next.(Model)
+	if !ok {
+		return next, cmd
+	}
+	if fetchCmd := nm.maybeFetchIssueState(); fetchCmd != nil {
+		if cmd == nil {
+			return nm, fetchCmd
+		}
+		return nm, tea.Batch(cmd, fetchCmd)
+	}
+	return nm, cmd
+}
+
+func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
 	case PromptsChangedMsg:
 		if m.store != nil && m.mode != modeOnboarding {
 			sig := dirsSig(m.store.PromptsDir(), m.store.PlansDir())
@@ -191,7 +207,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.settings.SetSize(m.width, m.height)
 		m.resizeViewer()
 		m.syncViewer()
-		return m, m.maybeFetchIssueState()
 	case tea.MouseMsg:
 		return m.updateMouse(msg)
 	case tea.KeyMsg:
@@ -379,13 +394,11 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.cursor = max(0, m.cursor-1)
 		}
 		m.syncViewer()
-		return m, m.maybeFetchIssueState()
 	case "enter":
 		if m.selectedPrompt() != nil {
 			m.mode = modeViewer
 			m.resizeViewer()
 			m.syncViewer()
-			return m, m.maybeFetchIssueState()
 		}
 	case "esc":
 		if m.searchQuery != "" {

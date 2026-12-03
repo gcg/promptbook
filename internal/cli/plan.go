@@ -90,9 +90,11 @@ func (a *app) newPlanConfigCmd() *cobra.Command {
 			}
 			cfg := store.DefaultConfig()
 			if loc.Exists {
-				if loaded, err := store.Open(loc.StoreDir).LoadConfig(); err == nil {
-					cfg = loaded
+				loaded, err := store.Open(loc.StoreDir).LoadConfig()
+				if err != nil {
+					return err
 				}
+				cfg = loaded
 			}
 			if a.jsonFlag {
 				return writeJSON(a.opts.Stdout, map[string]string{"issue_repo": cfg.IssueRepo})
@@ -107,9 +109,7 @@ func (a *app) newPlanAddCmd() *cobra.Command {
 	var title, body, issueURL, priorityStr, dueStr, actorFlag string
 	var gitTrack bool
 	cmd := &cobra.Command{
-		Use:   "add",
-		Short: "Add a new implementation plan in .promptbook/plans/",
-		Args:  cobra.NoArgs,
+		Use: "add", Short: "Add a new implementation plan in .promptbook/plans/", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			if title = strings.TrimSpace(title); title == "" {
 				return errors.New("--title is required")

@@ -549,4 +549,70 @@ func TestListKindAndAgentIsolationWithPlans(t *testing.T) {
 	if len(plans) != 4 {
 		t.Fatalf("expected 4 plans, got %d", len(plans))
 	}
+
+	// list --kind=prompt and --status=pending / --status=active.
+	for _, tc := range []struct {
+		args []string
+		want int
+	}{
+		{[]string{"-C", dir, "list", "--kind=prompt", "--status=all", "--json"}, 1},
+		{[]string{"-C", dir, "list", "--status=pending", "--json"}, 2},
+		{[]string{"-C", dir, "list", "--status=active", "--json"}, 1},
+	} {
+		out, _, err := execCLI(t, RootOptions{Version: "test"}, tc.args...)
+		if err != nil {
+			t.Fatalf("%v: %v", tc.args, err)
+		}
+		var got []model.Prompt
+		_ = json.Unmarshal([]byte(out), &got)
+		if len(got) != tc.want {
+			t.Fatalf("%v: got %d items, want %d", tc.args, len(got), tc.want)
+		}
+	}
+}
+
+func TestPlanEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	s, err := store.Init(filepath.Join(dir, store.DirName), true)
+	if err != nil {
+		t.Fatalf("init store: %v", err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	task := model.NewPrompt("t01", "Not a plan", "body", "user", now)
+	plan := model.NewPlan("p01", "A plan", "old body", "", "user", now)
+	plan.Agent = "claude"
+	_ = s.Save(&task)
+	_ = s.Save(&plan)
+
+	// plan start/update reject non-plan IDs without modifying them.
+	if _, _, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "plan", "start", "t01"); err == nil {
+		t.Fatalf("expected plan start on prompt to fail")
+	}
+	if _, _, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "plan", "update", "t01", "--title", "x"); err == nil {
+		t.Fatalf("expected plan update on prompt to fail")
+	}
+
+	// plan update via stdin preserves agent when --agent omitted, updates when passed.
+	_, _, err = execCLI(t, RootOptions{Version: "test", Stdin: strings.NewReader("stdin body\n")}, "-C", dir, "plan", "update", "p01", "--note", "from stdin")
+	if err != nil {
+		t.Fatalf("plan update stdin: %v", err)
+	}
+	got, _ := s.Get("p01")
+	if got.Body != "stdin body" || got.Agent != "claude" {
+		t.Fatalf("expected stdin body & preserved agent claude, got %+v", got)
+	}
+	if _, _, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "--agent", "agy", "plan", "update", "p01"); err != nil {
+		t.Fatalf("plan update --agent: %v", err)
+	}
+	if got, _ = s.Get("p01"); got.Agent != "agy" {
+		t.Fatalf("expected updated agent agy, got %q", got.Agent)
+	}
+
+	// plan config returns an error on malformed config.yaml rather than silently returning "".
+	if err := os.WriteFile(filepath.Join(dir, store.DirName, "config.yaml"), []byte("issue_repo: [unclosed\n"), 0o644); err != nil {
+		t.Fatalf("write bad config: %v", err)
+	}
+	if _, _, err := execCLI(t, RootOptions{Version: "test"}, "-C", dir, "plan", "config", "--json"); err == nil {
+		t.Fatalf("expected plan config to fail on malformed config.yaml")
+	}
 }

@@ -70,7 +70,7 @@ func NewRootCmd(opts RootOptions) *cobra.Command {
 
 	pf := cmd.PersistentFlags()
 	pf.StringVarP(&a.dirFlag, "dir", "C", "", "workspace directory")
-	pf.StringVar(&a.agentFlag, "agent", "", "agent name (filters list/root; assigns on add)")
+	pf.StringVar(&a.agentFlag, "agent", "", "agent name (filters list/root; assigns on add; targets on dispatch)")
 	pf.BoolVar(&a.jsonFlag, "json", false, "output as JSON")
 
 	cmd.AddCommand(

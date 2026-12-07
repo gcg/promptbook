@@ -69,6 +69,9 @@ func (a *app) runDispatchOne(ctx context.Context, id string, modeOverride model.
 	if err != nil {
 		return err
 	}
+	if p.IsDone() {
+		return fmt.Errorf("prompt [%s] is already done; reopen it before dispatching", p.ID)
+	}
 	cfg, err := s.LoadConfig()
 	if err != nil {
 		cfg = store.DefaultConfig()
@@ -108,19 +111,25 @@ func (a *app) runDispatchDue(ctx context.Context, modeOverride model.DispatchMod
 		if !p.IsDueForAutoFire(now) || !p.MatchesAgent(a.agentFlag) {
 			continue
 		}
-		if dispatch.ResolveAgent(p, cfg, "") == "" {
+		override := ""
+		if strings.TrimSpace(p.Agent) == "" {
+			override = a.agentFlag
+		}
+		if dispatch.ResolveAgent(p, cfg, override) == "" {
 			fmt.Fprintf(a.opts.Stderr, "warning: skipping [%s] %q: no agent assigned\n", p.ID, p.Title)
 			continue
 		}
-		res, err := a.dispatchPrompt(ctx, s, &p, loc.WorkspaceDir, cfg, "", modeOverride, dryRun, actor)
+		res, err := a.dispatchPrompt(ctx, s, &p, loc.WorkspaceDir, cfg, override, modeOverride, dryRun, actor)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("[%s]: %w", p.ID, err))
 			continue
 		}
 		outputs = append(outputs, dispatchOutput{ID: p.ID, Title: p.Title, Result: res})
 	}
-	if err := a.writeDispatchOutputs(outputs, true); err != nil {
-		return err
+	if len(outputs) > 0 || a.jsonFlag || len(errs) == 0 {
+		if err := a.writeDispatchOutputs(outputs, true); err != nil {
+			return err
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -156,7 +165,9 @@ func (a *app) dispatchPrompt(
 	if err != nil {
 		if !dryRun {
 			p.DispatchedAt = prevDispatched
-			_ = s.Save(p)
+			if rbErr := s.Save(p); rbErr != nil {
+				return dispatch.Result{}, fmt.Errorf("%w (rollback failed: %v)", err, rbErr)
+			}
 		}
 		return dispatch.Result{}, err
 	}

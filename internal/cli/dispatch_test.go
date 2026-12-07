@@ -150,4 +150,29 @@ func TestDispatchSingleDueIdempotencyAndRollback(t *testing.T) {
 	if got.DispatchedAt != nil {
 		t.Fatalf("reopen should clear DispatchedAt, got %v", got.DispatchedAt)
 	}
+
+	// Done prompt cannot be dispatched until reopened.
+	if _, _, err := runWithDispatch(t, ws, d, base.Add(3*time.Minute), "done", "due001"); err != nil {
+		t.Fatalf("done: %v", err)
+	}
+	if _, _, err := runWithDispatch(t, ws, d, base.Add(4*time.Minute), "dispatch", "due001"); err == nil {
+		t.Fatalf("expected error dispatching done prompt")
+	}
+
+	// Arg validation & --due --agent targeting unassigned due prompt.
+	if _, _, err := runWithDispatch(t, ws, d, base, "dispatch"); err == nil {
+		t.Fatalf("expected error when neither <id> nor --due provided")
+	}
+	if _, _, err := runWithDispatch(t, ws, d, base, "dispatch", "due001", "--due"); err == nil {
+		t.Fatalf("expected error combining <id> and --due")
+	}
+	pUnassigned := model.NewPrompt("una001", "Unassigned due", "body", "user", base)
+	pUnassigned.Due, pUnassigned.AutoFire = &past, true
+	if err := s.Save(&pUnassigned); err != nil {
+		t.Fatalf("Save(una001): %v", err)
+	}
+	out, _, err = runWithDispatch(t, ws, d, base, "dispatch", "--due", "--agent", "claude", "--json")
+	if err != nil || !strings.Contains(out, `"agent": "claude"`) {
+		t.Fatalf("expected --due --agent claude to dispatch unassigned prompt to claude, got out=%s err=%v", out, err)
+	}
 }

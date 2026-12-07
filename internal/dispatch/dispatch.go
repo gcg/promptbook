@@ -120,8 +120,12 @@ func (d *Dispatcher) Dispatch(ctx context.Context, req Request) (Result, error) 
 		return Result{}, errors.New("no agent assigned (set prompt agent, --agent, or default_agent in config)")
 	}
 	mode := req.Prompt.EffectiveDispatchMode()
-	if req.ModeOverride != "" {
-		mode = req.ModeOverride
+	if strings.TrimSpace(string(req.ModeOverride)) != "" {
+		parsed, err := model.ParseDispatchMode(string(req.ModeOverride))
+		if err != nil {
+			return Result{}, err
+		}
+		mode = parsed
 	}
 	msg := BuildMessage(req.Prompt, agent)
 
@@ -169,6 +173,9 @@ func cwdMatches(candidate, workDir string) bool {
 		return false
 	}
 	canon := func(p string) string {
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
 		c := filepath.Clean(p)
 		if r, err := filepath.EvalSymlinks(c); err == nil {
 			return r
@@ -176,10 +183,10 @@ func cwdMatches(candidate, workDir string) bool {
 		return c
 	}
 	rel, err := filepath.Rel(canon(workDir), canon(candidate))
-	return err == nil && (rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)))
+	return err == nil && (rel == "." || filepath.IsLocal(rel))
 }
 
 func matchesAgent(cmdOrLabel, agent string) bool {
 	want, got := strings.ToLower(strings.TrimSpace(agent)), strings.ToLower(strings.TrimSpace(cmdOrLabel))
-	return want != "" && got != "" && (got == want || strings.ToLower(filepath.Base(got)) == want)
+	return want != "" && got != "" && (got == want || filepath.Base(got) == want)
 }

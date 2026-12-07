@@ -2,8 +2,13 @@ package dispatch
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"strings"
+	"sync/atomic"
 )
+
+var tmuxBufSeq atomic.Uint64
 
 // Tmux dispatches prompts using the tmux CLI.
 type Tmux struct {
@@ -27,7 +32,7 @@ func (t *Tmux) FindTarget(ctx context.Context, cwd, agent string) (Target, bool,
 		return Target{}, false, err
 	}
 	selfPane := strings.TrimSpace(t.env("TMUX_PANE"))
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for _, line := range strings.Split(strings.TrimRight(out, "\r\n"), "\n") {
 		if line == "" {
 			continue
 		}
@@ -50,10 +55,12 @@ func (t *Tmux) FindTarget(ctx context.Context, cwd, agent string) (Target, bool,
 }
 
 func (t *Tmux) Send(ctx context.Context, target Target, message string) error {
-	if _, err := t.run(ctx, "", message, "tmux", "load-buffer", "-b", "promptbook", "-"); err != nil {
+	bufName := fmt.Sprintf("promptbook-%d-%d", os.Getpid(), tmuxBufSeq.Add(1))
+	if _, err := t.run(ctx, "", message, "tmux", "load-buffer", "-b", bufName, "-"); err != nil {
 		return err
 	}
-	if _, err := t.run(ctx, "", "", "tmux", "paste-buffer", "-p", "-d", "-b", "promptbook", "-t", target.ID); err != nil {
+	if _, err := t.run(ctx, "", "", "tmux", "paste-buffer", "-p", "-d", "-b", bufName, "-t", target.ID); err != nil {
+		_, _ = t.run(ctx, "", "", "tmux", "delete-buffer", "-b", bufName)
 		return err
 	}
 	_, err := t.run(ctx, "", "", "tmux", "send-keys", "-t", target.ID, "Enter")
@@ -61,8 +68,11 @@ func (t *Tmux) Send(ctx context.Context, target Target, message string) error {
 }
 
 func (t *Tmux) Spawn(ctx context.Context, cwd, _ string, cmd []string) error {
-	args := make([]string, 0, len(cmd)+5)
-	args = append(args, "split-window", "-v", "-c", cwd, "--")
+	args := []string{"split-window", "-v"}
+	if strings.TrimSpace(cwd) != "" {
+		args = append(args, "-c", cwd)
+	}
+	args = append(args, "--")
 	args = append(args, cmd...)
 	_, err := t.run(ctx, cwd, "", "tmux", args...)
 	return err

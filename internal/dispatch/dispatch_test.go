@@ -82,7 +82,7 @@ func TestRexDispatchReuseAndFallback(t *testing.T) {
 	if len(calls) != 3 {
 		t.Fatalf("expected 3 rex calls (do, send, send-key), got %d: %+v", len(calls), calls)
 	}
-	if calls[1].args[0] != "send" || calls[1].args[2] != "live-claude" {
+	if calls[1].args[0] != "send" || calls[1].args[2] != "live-claude" || calls[1].args[3] != "--" {
 		t.Fatalf("unexpected send call: %+v", calls[1])
 	}
 	if !reflect.DeepEqual(calls[2].args, []string{"send-key", "-b", "live-claude", "enter"}) {
@@ -132,17 +132,44 @@ func TestTmuxDispatchReuseAndSpawn(t *testing.T) {
 		t.Fatalf("unexpected tmux send calls: %+v", calls)
 	}
 
-	// Explicit new mode spawns directly without listing panes.
+	// Explicit new mode with empty WorkDir omits -c flag.
 	calls = nil
 	res, err = d.Dispatch(context.Background(), Request{
-		Prompt:  model.Prompt{ID: "t2", Title: "Audit", Agent: "agy"},
-		WorkDir: "/work/repo",
+		Prompt: model.Prompt{ID: "t2", Title: "Audit", Agent: "agy"},
 	})
 	if err != nil {
 		t.Fatalf("tmux Dispatch(new) error = %v", err)
 	}
-	if res.Mode != model.DispatchNew || res.Fallback || len(calls) != 1 || calls[0].args[0] != "split-window" {
+	if res.Mode != model.DispatchNew || res.Fallback || len(calls) != 1 || calls[0].args[0] != "split-window" || strings.Contains(strings.Join(calls[0].args, " "), "-c") {
 		t.Fatalf("unexpected tmux spawn: res=%+v calls=%+v", res, calls)
+	}
+}
+
+func TestDispatchEdgeCases(t *testing.T) {
+	if !cwdMatches("/work/repo/..foo", "/work/repo") || cwdMatches("/work/repo2", "/work/repo") {
+		t.Fatalf("cwdMatches edge case failed")
+	}
+
+	// Empty Lua table "{}" from Rex should be treated as no targets (not JSON error).
+	d := New(func(_ context.Context, _, _, name string, args ...string) (string, error) {
+		if name == "rex" && len(args) > 0 && args[0] == "do" {
+			return "{}", nil
+		}
+		return "", nil
+	}, mapEnv(map[string]string{"REX_SESSION": "s1"}))
+	res, err := d.Dispatch(context.Background(), Request{
+		Prompt:       model.Prompt{ID: "e1", Title: "Empty", Agent: "claude"},
+		WorkDir:      "/work/repo",
+		ModeOverride: " REUSE ",
+	})
+	if err != nil || !res.Fallback || res.Mode != model.DispatchNew {
+		t.Fatalf("expected empty Rex {} to fall back to new, got res=%+v err=%v", res, err)
+	}
+	if _, err := d.Dispatch(context.Background(), Request{
+		Prompt:       model.Prompt{ID: "e2", Agent: "claude"},
+		ModeOverride: "bogus",
+	}); err == nil {
+		t.Fatalf("expected error for invalid ModeOverride")
 	}
 }
 

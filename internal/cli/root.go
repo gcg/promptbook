@@ -5,18 +5,22 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/gcg/promptbook/internal/dispatch"
 	"github.com/gcg/promptbook/internal/model"
 	"github.com/gcg/promptbook/internal/store"
 	"github.com/spf13/cobra"
 )
 
 type RootOptions struct {
-	Version   string
-	LaunchTUI func(store.Location) error
-	Stdout    io.Writer
-	Stderr    io.Writer
-	Stdin     io.Reader
+	Version    string
+	LaunchTUI  func(store.Location) error
+	Dispatcher *dispatch.Dispatcher
+	Now        func() time.Time
+	Stdout     io.Writer
+	Stderr     io.Writer
+	Stdin      io.Reader
 }
 
 type app struct {
@@ -35,6 +39,12 @@ func NewRootCmd(opts RootOptions) *cobra.Command {
 	}
 	if opts.Stdin == nil {
 		opts.Stdin = os.Stdin
+	}
+	if opts.Dispatcher == nil {
+		opts.Dispatcher = dispatch.NewDefault()
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
 	}
 
 	a := &app{opts: opts}
@@ -70,6 +80,7 @@ func NewRootCmd(opts RootOptions) *cobra.Command {
 		a.newStatusCmd("done <id>", "Mark a prompt as done", "completed", model.StatusDone),
 		a.newStatusCmd("reopen <id>", "Reopen a completed prompt", "reopened", model.StatusOpen),
 		a.newDeleteCmd(),
+		a.newDispatchCmd(),
 		a.newLogCmd(),
 		a.newInitCmd(),
 		a.newPlanCmd(),

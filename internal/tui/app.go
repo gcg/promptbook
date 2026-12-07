@@ -91,6 +91,7 @@ type Model struct {
 	cursor, width, height  int
 	splitBP                int
 	focusPreview           bool
+	mouseDisabled          bool
 	watchEnabled           bool
 	watchCh                <-chan PromptsChangedMsg
 	stopWatch              func() error
@@ -476,8 +477,27 @@ func (m Model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) hitPreviewID(clickX, paneX, paneW int) bool {
+	if m.selectedPrompt() == nil {
+		return false
+	}
+	title, meta := m.previewTitle()
+	startX, endX, ok := topBorderRightMetaBounds(title, meta, paneW)
+	if !ok {
+		return false
+	}
+	relX := clickX - paneX
+	return relX >= startX && relX <= endX
+}
+
 func (m Model) updateMouseLeftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if m.mode != modeList || m.width < minTermWidth || m.height < minTermHeight {
+	if (m.mode != modeList && m.mode != modeViewer) || m.width < minTermWidth || m.height < minTermHeight {
+		return m, nil
+	}
+	if m.mode == modeViewer {
+		if msg.Y == 0 && m.hitPreviewID(msg.X, 0, m.width) {
+			return m, m.copySelectedID()
+		}
 		return m, nil
 	}
 	paneH := max(4, m.height-1)
@@ -486,11 +506,14 @@ func (m Model) updateMouseLeftClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.IsSplitPane() {
-		leftW, _ := m.splitWidths()
+		leftW, rightW := m.splitWidths()
 		if msg.X > leftW && msg.X < m.width {
 			m.resetClickTracking()
 			if m.selectedPrompt() != nil {
 				m.focusPreview = true
+				if msg.Y == 0 && m.hitPreviewID(msg.X, leftW+1, rightW) {
+					return m, m.copySelectedID()
+				}
 			}
 			return m, nil
 		}
@@ -601,6 +624,10 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.cyclePriority()
 	case "y":
 		return m, m.copySelected()
+	case "i", "Y":
+		return m, m.copySelectedID()
+	case "m":
+		return m, m.toggleMouse()
 	case "x":
 		return m, m.dispatchSelected()
 	case "n", "e":
@@ -651,6 +678,10 @@ func (m Model) updateViewerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "y":
 		return m, m.copySelected()
+	case "i", "Y":
+		return m, m.copySelectedID()
+	case "m":
+		return m, m.toggleMouse()
 	case "x":
 		return m, m.dispatchSelected()
 	case "o":
@@ -816,17 +847,39 @@ func (m *Model) cyclePriority() {
 	m.reload()
 }
 
+func (m *Model) copyText(text, toast string) tea.Cmd {
+	w := m.clipWriter
+	if w == nil {
+		w = os.Stdout
+	}
+	m.statusMsg = toast
+	return defaultCopyClipboard(w, text)
+}
+
 func (m *Model) copySelected() tea.Cmd {
 	p := m.selectedPrompt()
 	if p == nil {
 		return nil
 	}
-	w := m.clipWriter
-	if w == nil {
-		w = os.Stdout
+	return m.copyText(formatPromptClipboard(*p), "✓ Copied to clipboard")
+}
+
+func (m *Model) copySelectedID() tea.Cmd {
+	p := m.selectedPrompt()
+	if p == nil || strings.TrimSpace(p.ID) == "" {
+		return nil
 	}
-	m.statusMsg = "✓ Copied to clipboard"
-	return defaultCopyClipboard(w, formatPromptClipboard(*p))
+	return m.copyText(p.ID, "✓ Copied ID: "+p.ID)
+}
+
+func (m *Model) toggleMouse() tea.Cmd {
+	m.mouseDisabled = !m.mouseDisabled
+	if m.mouseDisabled {
+		m.statusMsg = "✓ Mouse text selection enabled (m to restore clicks)"
+		return tea.DisableMouse
+	}
+	m.statusMsg = "✓ Mouse clicks & scroll enabled"
+	return tea.EnableMouseCellMotion
 }
 
 func (m *Model) openSelectedIssue() {
@@ -1006,6 +1059,7 @@ func (m Model) View() string {
 			"  space      toggle open / completed",
 			"  p          cycle priority (" + priorityDot(model.PriorityHigh) + " high  " + priorityDot(model.PriorityNormal) + " normal  " + priorityDot(model.PriorityLow) + " low)",
 			"  y          copy prompt body to clipboard",
+			"  i / Y      copy prompt/plan ID to clipboard (or click ID in header)",
 			"  x          dispatch selected prompt to agent (Rex/tmux)",
 			"  o          open linked GitHub issue in browser (viewer)",
 			"  d          delete selected prompt",
@@ -1014,6 +1068,7 @@ func (m Model) View() string {
 			"  f / s      cycle filter / sort",
 			"  /          live search across title, body, agent, id",
 			"  r          refresh prompts and plans from disk",
+			"  m          toggle mouse capture (enables native drag-select)",
 			"  ,          settings (git tracking, breakpoint, sort)",
 			"  a          about (version, latest release, website)",
 			"  ? / q      toggle help / quit",
@@ -1262,6 +1317,7 @@ func (m Model) renderFooter() string {
 			hintPair("␣", "done"),
 			hintPair("p", "prio"),
 			hintPair("y", "copy"),
+			hintPair("i", "id"),
 		}
 		if p := m.selectedPrompt(); p != nil && strings.TrimSpace(p.Issue) != "" {
 			hints = append(hints, hintPair("o", "issue"))
@@ -1276,6 +1332,7 @@ func (m Model) renderFooter() string {
 			hintPair("e", "edit"),
 			hintPair("␣", "done"),
 			hintPair("y", "copy"),
+			hintPair("i", "id"),
 		}
 		if p := m.selectedPrompt(); p != nil && strings.TrimSpace(p.Issue) != "" {
 			hints = append(hints, hintPair("o", "issue"))
@@ -1289,6 +1346,7 @@ func (m Model) renderFooter() string {
 			hintPair("␣", "done"),
 			hintPair("p", "prio"),
 			hintPair("y", "copy"),
+			hintPair("i", "id"),
 			hintPair("x", "send"),
 		}
 		if m.IsSplitPane() {

@@ -52,14 +52,14 @@ func renderTitledPane(leftTitle, rightMeta, body string, width, height int, focu
 	return strings.Join(lines, "\n")
 }
 
-func renderTopBorder(leftTitle, rightMeta string, width int, bs lipgloss.Style) string {
+func topBorderLayout(leftTitle, rightMeta string, width int) (left, right string, fill int, ok bool) {
 	// Outer caps: "╭─" (2) and "─╮" (2) => budget = width - 4.
 	budget := max(2, width-4)
 	if budget < 4 {
-		return bs.Render("╭" + strings.Repeat("─", width-2) + "╮")
+		return "", "", 0, false
 	}
-	left := strings.TrimSpace(leftTitle)
-	right := strings.TrimSpace(rightMeta)
+	left = strings.TrimSpace(leftTitle)
+	right = strings.TrimSpace(rightMeta)
 
 	leftW, rightW := 0, 0
 	if left != "" {
@@ -83,13 +83,21 @@ func renderTopBorder(leftTitle, rightMeta string, width int, bs lipgloss.Style) 
 		left = ansi.Truncate(left, max(1, budget-2), "…")
 		leftW = lipgloss.Width(left) + 2
 	}
+	return left, right, max(0, budget-leftW-rightW), true
+}
+
+func renderTopBorder(leftTitle, rightMeta string, width int, bs lipgloss.Style) string {
+	left, right, fill, ok := topBorderLayout(leftTitle, rightMeta, width)
+	if !ok {
+		return bs.Render("╭" + strings.Repeat("─", width-2) + "╮")
+	}
 
 	var b strings.Builder
 	b.WriteString(bs.Render("╭─"))
 	if left != "" {
 		b.WriteString(" " + left + " ")
 	}
-	if fill := max(0, budget-leftW-rightW); fill > 0 {
+	if fill > 0 {
 		b.WriteString(bs.Render(strings.Repeat("─", fill)))
 	}
 	if right != "" {
@@ -97,6 +105,21 @@ func renderTopBorder(leftTitle, rightMeta string, width int, bs lipgloss.Style) 
 	}
 	b.WriteString(bs.Render("─╮"))
 	return b.String()
+}
+
+// topBorderRightMetaBounds returns the inclusive X column range [startX, endX]
+// occupied by rightMeta (including its 1-column surrounding spaces) inside a
+// pane of the given width.
+func topBorderRightMetaBounds(leftTitle, rightMeta string, width int) (startX, endX int, ok bool) {
+	width = max(6, width)
+	_, right, _, layoutOK := topBorderLayout(leftTitle, rightMeta, width)
+	if !layoutOK || right == "" {
+		return 0, 0, false
+	}
+	rightW := lipgloss.Width(right) + 2 // " " + right + " "
+	endX = width - 3                    // just before "─╮" (cols width-2, width-1)
+	startX = endX - rightW + 1
+	return startX, endX, true
 }
 
 func renderProgressBar(done, total int) string {

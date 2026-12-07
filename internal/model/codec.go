@@ -11,27 +11,34 @@ import (
 )
 
 type frontmatter struct {
-	ID        string         `yaml:"id"`
-	Kind      Kind           `yaml:"kind,omitempty"`
-	Title     string         `yaml:"title"`
-	Priority  Priority       `yaml:"priority"`
-	Agent     *string        `yaml:"agent"`
-	Due       *time.Time     `yaml:"due"`
-	Issue     string         `yaml:"issue,omitempty"`
-	Status    Status         `yaml:"status"`
-	CreatedAt time.Time      `yaml:"created_at"`
-	UpdatedAt time.Time      `yaml:"updated_at"`
-	History   []HistoryEntry `yaml:"history,omitempty"`
+	ID           string         `yaml:"id"`
+	Kind         Kind           `yaml:"kind,omitempty"`
+	Title        string         `yaml:"title"`
+	Priority     Priority       `yaml:"priority"`
+	Agent        *string        `yaml:"agent"`
+	Due          *time.Time     `yaml:"due"`
+	AutoFire     bool           `yaml:"auto_fire,omitempty"`
+	DispatchMode DispatchMode   `yaml:"dispatch_mode,omitempty"`
+	DispatchedAt *time.Time     `yaml:"dispatched_at,omitempty"`
+	Issue        string         `yaml:"issue,omitempty"`
+	Status       Status         `yaml:"status"`
+	CreatedAt    time.Time      `yaml:"created_at"`
+	UpdatedAt    time.Time      `yaml:"updated_at"`
+	History      []HistoryEntry `yaml:"history,omitempty"`
 }
 
 func MarshalPrompt(p Prompt) ([]byte, error) {
 	fm := frontmatter{
 		ID: p.ID, Title: p.Title, Priority: p.Priority, Due: p.Due,
+		AutoFire: p.AutoFire, DispatchedAt: p.DispatchedAt,
 		Issue: strings.TrimSpace(p.Issue), Status: p.Status,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, History: p.History,
 	}
 	if p.Kind != "" && p.Kind != KindPrompt {
 		fm.Kind = p.Kind
+	}
+	if dm := normalizeDispatchMode(p.DispatchMode); dm != "" && dm != DispatchNew {
+		fm.DispatchMode = dm
 	}
 	if p.Agent != "" {
 		a := p.Agent
@@ -77,8 +84,12 @@ func UnmarshalPrompt(data []byte) (Prompt, error) {
 	p := Prompt{
 		ID: fm.ID, Kind: cmpKind(fm.Kind), Title: fm.Title,
 		Body:     strings.TrimSuffix(strings.TrimPrefix(body, "\n"), "\n"),
-		Priority: cmpPriority(fm.Priority), Due: fm.Due, Issue: strings.TrimSpace(fm.Issue),
-		Status: cmpStatus(fm.Status), CreatedAt: fm.CreatedAt, UpdatedAt: fm.UpdatedAt, History: fm.History,
+		Priority: cmpPriority(fm.Priority), Due: fm.Due,
+		AutoFire:     fm.AutoFire,
+		DispatchMode: normalizeDispatchMode(fm.DispatchMode),
+		DispatchedAt: fm.DispatchedAt,
+		Issue:        strings.TrimSpace(fm.Issue),
+		Status:       cmpStatus(fm.Status), CreatedAt: fm.CreatedAt, UpdatedAt: fm.UpdatedAt, History: fm.History,
 	}
 	if fm.Agent != nil {
 		p.Agent = *fm.Agent
@@ -123,4 +134,15 @@ func cmpStatus(s Status) Status {
 		return StatusOpen
 	}
 	return s
+}
+
+func normalizeDispatchMode(m DispatchMode) DispatchMode {
+	switch strings.ToLower(strings.TrimSpace(string(m))) {
+	case string(DispatchReuse):
+		return DispatchReuse
+	case string(DispatchNew):
+		return DispatchNew
+	default:
+		return ""
+	}
 }

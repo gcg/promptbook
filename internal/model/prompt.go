@@ -2,6 +2,7 @@ package model
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -40,6 +41,13 @@ const (
 	SortUpdated  SortMode = "updated"
 )
 
+type DispatchMode string
+
+const (
+	DispatchNew   DispatchMode = "new"
+	DispatchReuse DispatchMode = "reuse"
+)
+
 type HistoryEntry struct {
 	At     time.Time `yaml:"at" json:"at"`
 	Actor  string    `yaml:"actor" json:"actor"`
@@ -48,18 +56,21 @@ type HistoryEntry struct {
 }
 
 type Prompt struct {
-	ID        string         `json:"id"`
-	Kind      Kind           `json:"kind,omitempty"`
-	Title     string         `json:"title"`
-	Body      string         `json:"body"`
-	Priority  Priority       `json:"priority"`
-	Agent     string         `json:"agent"`
-	Due       *time.Time     `json:"due"`
-	Issue     string         `json:"issue,omitempty"`
-	Status    Status         `json:"status"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	History   []HistoryEntry `json:"history"`
+	ID           string         `json:"id"`
+	Kind         Kind           `json:"kind,omitempty"`
+	Title        string         `json:"title"`
+	Body         string         `json:"body"`
+	Priority     Priority       `json:"priority"`
+	Agent        string         `json:"agent"`
+	Due          *time.Time     `json:"due"`
+	AutoFire     bool           `json:"auto_fire,omitempty"`
+	DispatchMode DispatchMode   `json:"dispatch_mode,omitempty"`
+	DispatchedAt *time.Time     `json:"dispatched_at,omitempty"`
+	Issue        string         `json:"issue,omitempty"`
+	Status       Status         `json:"status"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+	History      []HistoryEntry `json:"history"`
 }
 
 func NewPrompt(id, title, body, actor string, now time.Time) Prompt {
@@ -103,6 +114,32 @@ func (p Prompt) EffectiveKind() Kind {
 func (p Prompt) IsPlan() bool { return p.EffectiveKind() == KindPlan }
 func (p Prompt) IsDone() bool { return p.Status == StatusDone }
 func (p Prompt) IsOpen() bool { return !p.IsDone() }
+
+func ParseDispatchMode(raw string) (DispatchMode, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", string(DispatchNew):
+		return DispatchNew, nil
+	case string(DispatchReuse):
+		return DispatchReuse, nil
+	default:
+		return "", fmt.Errorf("invalid dispatch mode %q (want new or reuse)", raw)
+	}
+}
+
+func (p Prompt) EffectiveDispatchMode() DispatchMode {
+	if strings.EqualFold(strings.TrimSpace(string(p.DispatchMode)), string(DispatchReuse)) {
+		return DispatchReuse
+	}
+	return DispatchNew
+}
+
+func (p Prompt) IsDueForAutoFire(now time.Time) bool {
+	return p.IsOpen() && p.AutoFire && p.Due != nil && !p.Due.After(now) && p.DispatchedAt == nil
+}
+
+func (p *Prompt) ClearDispatched() {
+	p.DispatchedAt = nil
+}
 
 func (p *Prompt) AppendHistory(actor, action, detail string, now time.Time) {
 	p.History = append(p.History, HistoryEntry{

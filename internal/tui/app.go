@@ -18,6 +18,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/gcg/promptbook/internal/dispatch"
 	"github.com/gcg/promptbook/internal/model"
 	"github.com/gcg/promptbook/internal/store"
 )
@@ -37,7 +38,17 @@ const (
 const (
 	planBookGlyph     = "\uf02d"
 	doubleClickWindow = 400 * time.Millisecond
+	defaultDueTick    = 30 * time.Second
 )
+
+type DueTickMsg struct{ At time.Time }
+
+type DispatchResultMsg struct {
+	ID     string
+	Result dispatch.Result
+	Err    error
+	Auto   bool
+}
 
 const (
 	modeList viewMode = iota
@@ -94,6 +105,8 @@ type Model struct {
 	latestReleaseLoading   bool
 	latestReleaseFetched   bool
 	now                    func() time.Time
+	dispatcher             *dispatch.Dispatcher
+	dueTickInterval        time.Duration
 	lastClickPromptID      string
 	lastClickX, lastClickY int
 	lastClickAt            time.Time
@@ -181,6 +194,25 @@ func (m Model) WithClock(fn func() time.Time) Model {
 	return m
 }
 
+func (m Model) WithDispatcher(d *dispatch.Dispatcher) Model {
+	m.dispatcher = d
+	return m
+}
+
+func (m Model) activeDispatcher() *dispatch.Dispatcher {
+	if m.dispatcher != nil {
+		return m.dispatcher
+	}
+	return dispatch.NewDefault()
+}
+
+func scheduleDueTick(d time.Duration) tea.Cmd {
+	if d <= 0 {
+		d = defaultDueTick
+	}
+	return tea.Tick(d, func(t time.Time) tea.Msg { return DueTickMsg{At: t} })
+}
+
 func (m Model) nowTime() time.Time {
 	if m.now != nil {
 		return m.now()
@@ -193,7 +225,9 @@ func (m *Model) resetClickTracking() {
 	m.lastClickAt = time.Time{}
 }
 
-func (m Model) Init() tea.Cmd                  { return waitForWatch(m.watchCh) }
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(waitForWatch(m.watchCh), scheduleDueTick(m.dueTickInterval))
+}
 func (m Model) IsSplitPane() bool              { return m.width >= m.splitBP }
 func (m Model) IsPreviewFocused() bool         { return m.focusPreview }
 func (m Model) InViewer() bool                 { return m.mode == modeViewer }
@@ -254,6 +288,27 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m, waitForWatch(m.watchCh)
+	case DueTickMsg:
+		cmd := m.autoDispatchDue(msg.At)
+		return m, tea.Batch(cmd, scheduleDueTick(m.dueTickInterval))
+	case DispatchResultMsg:
+		if msg.Err != nil {
+			m.statusMsg = "dispatch failed: " + msg.Err.Error()
+		} else {
+			prefix := "✓ Dispatched"
+			if msg.Auto {
+				prefix = "✓ Auto-dispatched"
+			}
+			extra := ""
+			if msg.Result.TargetID != "" {
+				extra = " → " + msg.Result.TargetID
+			} else if msg.Result.Fallback {
+				extra = " (new)"
+			}
+			m.statusMsg = fmt.Sprintf("%s [%s] to @%s via %s%s", prefix, msg.ID, msg.Result.Agent, msg.Result.Backend, extra)
+		}
+		m.reload()
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.resetClickTracking()
@@ -558,6 +613,8 @@ func (m Model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.cyclePriority()
 	case "y":
 		return m, m.copySelected()
+	case "x":
+		return m, m.dispatchSelected()
 	case "n", "e":
 		var target *model.Prompt
 		if k == "e" {
@@ -606,6 +663,8 @@ func (m Model) updateViewerKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "y":
 		return m, m.copySelected()
+	case "x":
+		return m, m.dispatchSelected()
 	case "o":
 		m.openSelectedIssue()
 		return m, nil
@@ -737,6 +796,9 @@ func (m *Model) applyStatusChange(nextStatus model.Status, action string) {
 	}
 	updated := *p
 	updated.Status = nextStatus
+	if nextStatus == model.StatusOpen || nextStatus == model.StatusActive {
+		updated.ClearDispatched()
+	}
 	updated.AppendHistory("user", action, "", time.Now().UTC())
 	if err := m.store.Save(&updated); err != nil {
 		m.statusMsg = "save failed: " + err.Error()
@@ -956,6 +1018,7 @@ func (m Model) View() string {
 			"  space      toggle open / completed",
 			"  p          cycle priority (" + priorityDot(model.PriorityHigh) + " high  " + priorityDot(model.PriorityNormal) + " normal  " + priorityDot(model.PriorityLow) + " low)",
 			"  y          copy prompt body to clipboard",
+			"  x          dispatch selected prompt to agent (Rex/tmux)",
 			"  o          open linked GitHub issue in browser (viewer)",
 			"  d          delete selected prompt",
 			"",
@@ -1114,7 +1177,11 @@ func (m Model) renderRow(p model.Prompt, selected bool, width int, now time.Time
 		}
 	}
 	if db := dueBadge(p.Due, p.Status, now); db != "" {
-		dueStr = db
+		if p.AutoFire && p.IsOpen() && p.DispatchedAt == nil {
+			dueStr = styleAccent.Render("⚡") + " " + db
+		} else {
+			dueStr = db
+		}
 	}
 
 	// Build right-aligned metadata while keeping at least 12 cols for the title.
@@ -1211,7 +1278,7 @@ func (m Model) renderFooter() string {
 		if p := m.selectedPrompt(); p != nil && strings.TrimSpace(p.Issue) != "" {
 			hints = append(hints, hintPair("o", "issue"))
 		}
-		hints = append(hints, hintPair("esc", "back"))
+		hints = append(hints, hintPair("x", "send"), hintPair("esc", "back"))
 	case m.focusPreview && m.IsSplitPane():
 		hints = []string{
 			hintPair("j/k", "scroll"),
@@ -1225,6 +1292,7 @@ func (m Model) renderFooter() string {
 		if p := m.selectedPrompt(); p != nil && strings.TrimSpace(p.Issue) != "" {
 			hints = append(hints, hintPair("o", "issue"))
 		}
+		hints = append(hints, hintPair("x", "send"))
 	default:
 		hints = []string{
 			hintPair("enter", "open"),
@@ -1233,6 +1301,7 @@ func (m Model) renderFooter() string {
 			hintPair("␣", "done"),
 			hintPair("p", "prio"),
 			hintPair("y", "copy"),
+			hintPair("x", "send"),
 		}
 		if m.IsSplitPane() {
 			hints = append(hints, hintPair("tab", "pane"))

@@ -21,12 +21,15 @@ const (
 	edAgent
 	edDue
 	edBody
+	edAutoFire
+	edDispatchMode
 	edFieldCount
 )
 
 var (
-	agentPresets  = []string{"claude", "agy", "codex", "gemini", "cursor", "copilot", "opencode", "aider"}
-	priorityCycle = []model.Priority{model.PriorityLow, model.PriorityNormal, model.PriorityHigh}
+	agentPresets      = []string{"claude", "agy", "codex", "gemini", "cursor", "copilot", "opencode", "aider"}
+	priorityCycle     = []model.Priority{model.PriorityLow, model.PriorityNormal, model.PriorityHigh}
+	dispatchModeCycle = []model.DispatchMode{model.DispatchNew, model.DispatchReuse}
 )
 
 type EditorModel struct {
@@ -34,6 +37,8 @@ type EditorModel struct {
 	title, agent, due    textinput.Model
 	body                 textarea.Model
 	priority             model.Priority
+	autoFire             bool
+	dispatchMode         model.DispatchMode
 	errMsg, notice       string
 	field, width, height int
 	preview              bool
@@ -55,13 +60,15 @@ func NewEditorModel(p *model.Prompt, width, height int) EditorModel {
 	agent.KeyMap.PrevSuggestion = key.NewBinding(key.WithKeys("up"))
 	due.Placeholder, due.CharLimit = "optional (+2h, +3d, tomorrow 9am, YYYY-MM-DD)", 64
 	body.Placeholder, body.ShowLineNumbers = "Markdown body...", false
-	e := EditorModel{title: title, agent: agent, due: due, body: body, priority: model.PriorityNormal, viewer: promptViewer{vp: viewport.New(60, 10), width: 60}}
+	e := EditorModel{title: title, agent: agent, due: due, body: body, priority: model.PriorityNormal, dispatchMode: model.DispatchNew, viewer: promptViewer{vp: viewport.New(60, 10), width: 60}}
 	if p != nil {
 		cp := *p
 		e.editing = &cp
 		e.title.SetValue(cp.Title)
 		e.agent.SetValue(cp.Agent)
 		e.body.SetValue(cp.Body)
+		e.autoFire = cp.AutoFire
+		e.dispatchMode = cp.EffectiveDispatchMode()
 		if cp.Priority != "" {
 			e.priority = cp.Priority
 		}
@@ -76,7 +83,7 @@ func NewEditorModel(p *model.Prompt, width, height int) EditorModel {
 
 func (e *EditorModel) SetSize(w, h int) {
 	e.width, e.height = max(40, w), max(16, h)
-	inner, bodyW, bodyH := max(24, e.width-12), max(24, e.width-6), max(5, e.height-12)
+	inner, bodyW, bodyH := max(24, e.width-12), max(24, e.width-6), max(5, e.height-13)
 	agentW := inner
 	if e.width >= 56 {
 		agentW = max(16, e.width-38)
@@ -178,6 +185,22 @@ func (e *EditorModel) Update(msg tea.KeyMsg) (*model.Prompt, bool, tea.Cmd) {
 		e.due, cmd = e.due.Update(msg)
 	case edBody:
 		e.body, cmd = e.body.Update(msg)
+	case edAutoFire:
+		if k == "enter" {
+			e.field = edDispatchMode
+			return nil, false, e.syncFocus()
+		} else if k == "right" || k == "left" || k == "l" || k == "h" || k == " " {
+			e.autoFire = !e.autoFire
+		}
+	case edDispatchMode:
+		if k == "enter" {
+			e.field = edTitle
+			return nil, false, e.syncFocus()
+		} else if k == "right" || k == "l" || k == " " {
+			e.dispatchMode = cycleStep(dispatchModeCycle, e.dispatchMode, 1)
+		} else if k == "left" || k == "h" {
+			e.dispatchMode = cycleStep(dispatchModeCycle, e.dispatchMode, -1)
+		}
 	}
 	return nil, false, cmd
 }
@@ -256,7 +279,16 @@ func (e *EditorModel) buildPrompt() (*model.Prompt, int, error) {
 	if strings.EqualFold(agent, "any") {
 		agent = ""
 	}
+	if e.editing != nil && due != nil && due.After(now) && (e.editing.Due == nil || !e.editing.Due.Equal(*due)) {
+		p.ClearDispatched()
+	}
 	p.Priority, p.Agent, p.Due = e.priority, agent, due
+	p.AutoFire = e.autoFire
+	if e.dispatchMode == model.DispatchReuse {
+		p.DispatchMode = model.DispatchReuse
+	} else {
+		p.DispatchMode = ""
+	}
 	return &p, -1, nil
 }
 
@@ -300,6 +332,16 @@ func (e EditorModel) View() string {
 	} else {
 		out += lbl(edBody, "Body") + "\n" + highlightMarkdownTextarea(e.body.View(), e.body.Value())
 	}
+	autoVal := styleMuted.Render("off")
+	if e.autoFire {
+		autoVal = styleSuccess.Render("on")
+	}
+	modeVal := styleAccent.Render(string(e.dispatchMode))
+	dispatchRow := fmt.Sprintf("%s %s   %s %s", lbl(edAutoFire, "Auto-fire"), autoVal, lbl(edDispatchMode, "Dispatch"), modeVal)
+	if e.width < 56 {
+		dispatchRow = fmt.Sprintf("%s %s\n%s %s", lbl(edAutoFire, "Auto-fire"), autoVal, lbl(edDispatchMode, "Dispatch"), modeVal)
+	}
+	out += "\n" + dispatchRow
 	title := styleAccent.Render("New Prompt")
 	right := ""
 	if e.editing != nil {

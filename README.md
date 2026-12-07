@@ -225,7 +225,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | Key | Action |
 | --- | --- |
 | `j` / `k`, `↓` / `↑`, Mouse wheel | Navigate list or scroll Markdown viewer & activity log |
-| Click / Double-click | Select item (or focus preview pane); opens detail viewer in narrow mode or on double-click |
+| Click / Double-click | Select item (or focus preview pane); click top-right ID to copy it; opens detail viewer in narrow mode or on double-click |
 | `g` / `G` | Jump to top / bottom of viewer |
 | `Tab` | Switch active pane between list and preview (split-pane) |
 | `Enter` | Open full-screen scrollable viewer |
@@ -234,6 +234,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `Space` | Toggle task `open` / `done`, or step plan `pending` → `active` → `done` (with confirmation) |
 | `p` | Cycle priority (`normal` → `high` → `low`) inline |
 | `y` | Copy selected prompt body to clipboard (OS clipboard + OSC 52 for tmux/SSH) |
+| `i` / `Y` | Copy selected prompt/plan ID to clipboard (also clickable in the top-right header) |
 | `x` | Dispatch selected prompt to its agent in Rex or tmux (`new` split or `reuse` live session) |
 | `o` | Open linked GitHub issue in browser (detail viewer / focused preview) |
 | `d` | Delete selected prompt (`y`/`n` confirmation) |
@@ -241,6 +242,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `s` | Cycle sort (`default` → `priority` → `created` → `updated`) |
 | `/` | Live search across title, body, agent, and ID (`Enter` apply, `Esc` clear) |
 | `r` | Refresh prompts and plans from disk |
+| `m` | Toggle mouse capture (disables click/scroll capture for native terminal drag-select) |
 | `,` | Open settings (git tracking, split breakpoint, default sort, issue repo) |
 | `a` | Open about popup (version, latest GitHub release, website link `gcg.me/promptbook`) |
 | `?` | Toggle keybindings help |

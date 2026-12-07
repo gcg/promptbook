@@ -1052,9 +1052,158 @@ func TestHelpOverlayDocumentsMouseClick(t *testing.T) {
 	m = updateModel(t, m, keyRune('?'))
 
 	view := stripANSI(m.View())
-	for _, want := range []string{"click", "double-click"} {
+	for _, want := range []string{"click", "double-click", "i / Y", "toggle mouse capture"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("expected help overlay to mention %q, got:\n%s", want, view)
 		}
+	}
+}
+
+func TestCopySelectedIDShortcut(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	task := model.NewPrompt("wqezc4", "Copy ID task", "Task body", "user", now)
+	plan := model.NewPlan("pln777", "Copy ID plan", "Plan body", "", "claude", now.Add(-time.Hour))
+
+	cases := []struct {
+		name     string
+		item     model.Prompt
+		key      rune
+		toViewer bool
+		focusPre bool
+	}{
+		{"list_i_task", task, 'i', false, false},
+		{"list_Y_plan", plan, 'Y', false, false},
+		{"preview_i_task", task, 'i', false, true},
+		{"viewer_i_task", task, 'i', true, false},
+		{"viewer_Y_plan", plan, 'Y', true, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st, loc := setupTestStore(t, tc.item)
+			var buf bytes.Buffer
+			m := tui.NewModel(st, loc).WithClipboardWriter(&buf)
+			m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+			if tc.focusPre {
+				m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
+			}
+			if tc.toViewer {
+				m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+			}
+
+			next, cmd := m.Update(keyRune(tc.key))
+			m = next.(tui.Model)
+			if cmd == nil {
+				t.Fatalf("expected clipboard tea.Cmd on %q", tc.key)
+			}
+			cmd()
+
+			wantB64 := base64.StdEncoding.EncodeToString([]byte(tc.item.ID))
+			if !strings.Contains(buf.String(), wantB64) {
+				t.Fatalf("expected OSC 52 payload containing %q, got %q", wantB64, buf.String())
+			}
+			wantToast := "Copied ID: " + tc.item.ID
+			if !strings.Contains(stripANSI(m.View()), wantToast) {
+				t.Fatalf("expected toast %q in footer, got:\n%s", wantToast, stripANSI(m.View()))
+			}
+		})
+	}
+
+	// Empty list should safely no-op.
+	emptySt, emptyLoc := setupTestStore(t)
+	m := updateModel(t, tui.NewModel(emptySt, emptyLoc), tea.WindowSizeMsg{Width: 120, Height: 24})
+	if _, cmd := m.Update(keyRune('i')); cmd != nil {
+		t.Fatalf("expected nil cmd when copying ID on empty list")
+	}
+}
+
+func findTopBorderIDCol(t *testing.T, view, id string) int {
+	t.Helper()
+	top := strings.Split(stripANSI(view), "\n")[0]
+	idx := strings.Index(top, id)
+	if idx < 0 {
+		t.Fatalf("ID %q not found in top border: %q", id, top)
+	}
+	return lipgloss.Width(top[:idx])
+}
+
+func TestMouseClickTopRightIDCopiesID(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	p := model.NewPrompt("wqezc4", "Clickable ID Task", "Body text", "user", now)
+
+	// 1. Split-pane preview top-right ID click.
+	st, loc := setupTestStore(t, p)
+	var buf bytes.Buffer
+	m := tui.NewModel(st, loc).WithClipboardWriter(&buf)
+	m = updateModel(t, m, tea.WindowSizeMsg{Width: 120, Height: 24})
+
+	idCol := findTopBorderIDCol(t, m.View(), p.ID)
+	// Clicking title area on Y=0 in right pane should focus preview without copying.
+	next, cmd := m.Update(leftClick(idCol-15, 0))
+	m = next.(tui.Model)
+	if cmd != nil {
+		t.Fatalf("expected clicking non-ID header area not to copy")
+	}
+	if !m.IsPreviewFocused() {
+		t.Fatalf("expected clicking right pane header to focus preview")
+	}
+
+	// Clicking directly on the ID copies it.
+	next, cmd = m.Update(leftClick(idCol+1, 0))
+	m = next.(tui.Model)
+	if cmd == nil {
+		t.Fatalf("expected clicking top-right ID in split-pane to return clipboard cmd")
+	}
+	cmd()
+	wantB64 := base64.StdEncoding.EncodeToString([]byte(p.ID))
+	if !strings.Contains(buf.String(), wantB64) {
+		t.Fatalf("expected OSC 52 payload for ID %q, got %q", p.ID, buf.String())
+	}
+	if !strings.Contains(stripANSI(m.View()), "Copied ID: "+p.ID) {
+		t.Fatalf("expected toast for copied ID in split-pane")
+	}
+
+	// 2. Full-screen viewer top-right ID click.
+	buf.Reset()
+	m = updateModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if !m.InViewer() {
+		t.Fatalf("expected viewer mode")
+	}
+	viewerIDCol := findTopBorderIDCol(t, m.View(), p.ID)
+	if _, missCmd := m.Update(leftClick(5, 0)); missCmd != nil {
+		t.Fatalf("expected clicking viewer title area not to copy")
+	}
+	next, cmd = m.Update(leftClick(viewerIDCol+2, 0))
+	m = next.(tui.Model)
+	if cmd == nil {
+		t.Fatalf("expected clicking top-right ID in viewer to return clipboard cmd")
+	}
+	cmd()
+	if !strings.Contains(buf.String(), wantB64) {
+		t.Fatalf("expected OSC 52 payload for ID %q in viewer, got %q", p.ID, buf.String())
+	}
+}
+
+func TestToggleMouseCapture(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	st, loc := setupTestStore(t, model.NewPrompt("ms0001", "Mouse Toggle", "Body", "user", now))
+	m := updateModel(t, tui.NewModel(st, loc), tea.WindowSizeMsg{Width: 120, Height: 24})
+
+	next, cmd := m.Update(keyRune('m'))
+	m = next.(tui.Model)
+	if cmd == nil {
+		t.Fatalf("expected tea.DisableMouse cmd on first 'm'")
+	}
+	if !strings.Contains(stripANSI(m.View()), "Mouse text selection enabled") {
+		t.Fatalf("expected mouse selection toast, got:\n%s", stripANSI(m.View()))
+	}
+
+	next, cmd = m.Update(keyRune('m'))
+	m = next.(tui.Model)
+	if cmd == nil {
+		t.Fatalf("expected tea.EnableMouseCellMotion cmd on second 'm'")
+	}
+	if !strings.Contains(stripANSI(m.View()), "Mouse clicks & scroll enabled") {
+		t.Fatalf("expected mouse clicks toast, got:\n%s", stripANSI(m.View()))
 	}
 }

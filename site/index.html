@@ -280,7 +280,7 @@ promptbook alias --force         <span class="c-muted"># overwrite existing coll
         <div class="feature-list">
           <div class="feature-item">
             <h3>Responsive tmux splits</h3>
-            <p>Collapses to a single-pane list/viewer below <code>110</code> columns for narrow vertical tmux splits beside your agent, and expands to titled rounded split-panes at <code>&gt;= 110</code> columns (configurable in <code>,</code> settings).</p>
+            <p>Collapses to a single-pane list/viewer below <code>110</code> columns for narrow vertical splits beside your agent, and expands to titled rounded split-panes at <code>&gt;= 110</code> columns (configurable in <code>,</code> settings). Press <kbd>x</kbd> to dispatch any prompt straight to a live <strong>Rex</strong> or <strong>tmux</strong> agent (<code>new</code> split or <code>reuse</code> existing CWD session), or arm <code>auto_fire</code> to trigger automatically when due.</p>
           </div>
           <div class="feature-item">
             <h3>In-app Markdown viewer &amp; editor</h3>
@@ -395,7 +395,11 @@ promptbook --agent=claude
 promptbook show &lt;id&gt;
 promptbook done &lt;id&gt; --actor=claude \
   --note "Added mutex around refresh"
-promptbook log &lt;id&gt;</code></pre>
+promptbook log &lt;id&gt;
+
+<span class="c-muted"># Dispatch to live Rex/tmux agents (or auto-fire on due)</span>
+promptbook dispatch &lt;id&gt; --mode=reuse
+promptbook dispatch --due</code></pre>
             </div>
 
             <h3 class="sub-heading">Agent isolation contract</h3>
@@ -430,7 +434,8 @@ promptbook log &lt;id&gt;</code></pre>
                 <tbody>
                   <tr><td><code>promptbook</code></td><td>Launch interactive TUI (or list open prompts with <code>--agent=&lt;name&gt;</code>)</td></tr>
                   <tr><td><code>promptbook init</code></td><td>Initialize <code>.promptbook/</code> (<code>--git-ignore</code> default, <code>--git-track</code>)</td></tr>
-                  <tr><td><code>promptbook add</code></td><td>Create prompt (<code>--title</code>, <code>--body</code> or stdin, <code>--priority</code>, <code>--due</code>, <code>--agent</code>, <code>--actor</code>)</td></tr>
+                  <tr><td><code>promptbook add</code></td><td>Create prompt (<code>--title</code>, <code>--body</code> or stdin, <code>--priority</code>, <code>--due</code>, <code>--agent</code>, <code>--auto-fire</code>, <code>--dispatch-mode=new|reuse</code>, <code>--actor</code>)</td></tr>
+                  <tr><td><code>promptbook dispatch</code></td><td>Dispatch <code>&lt;id&gt;</code> or <code>--due</code> auto-fire prompts to live Rex/tmux agents (<code>--mode=new|reuse</code>, <code>--agent</code>, <code>--dry-run</code>)</td></tr>
                   <tr><td><code>promptbook list</code></td><td>List prompts &amp; plans (<code>--status=open|pending|active|done|all</code>, <code>--kind=all|prompt|plan</code>, <code>--priority</code>, <code>--due-only</code>, <code>--due-now</code>, <code>--agent</code>)</td></tr>
                   <tr><td><code>promptbook plan</code></td><td><code>enable</code>, <code>config</code>, <code>add</code>, <code>start &lt;id&gt;</code>, <code>update &lt;id&gt;</code> for <code>.promptbook/plans/</code> + GitHub issue sync</td></tr>
                   <tr><td><code>promptbook show &lt;id&gt;</code></td><td>Display full prompt metadata and Markdown body</td></tr>
@@ -528,7 +533,7 @@ Reproduce with `go test -race ./...` and guard token refresh.</code></pre>
                 <tr><td><kbd>n</kbd> / <kbd>e</kbd></td><td>Create new / edit selected prompt</td></tr>
                 <tr><td><kbd>Space</kbd></td><td>Toggle task <code>open</code>/<code>done</code> or step plan status</td></tr>
                 <tr><td><kbd>p</kbd></td><td>Cycle priority inline</td></tr>
-                <tr><td><kbd>y</kbd> / <kbd>o</kbd></td><td>Copy body (OSC 52) / open linked GitHub issue</td></tr>
+                <tr><td><kbd>y</kbd> / <kbd>x</kbd> / <kbd>o</kbd></td><td>Copy body (OSC 52) / dispatch to Rex or tmux agent / open linked issue</td></tr>
                 <tr><td><kbd>d</kbd></td><td>Delete item (<code>y</code>/<code>n</code> confirm)</td></tr>
                 <tr><td><kbd>f</kbd> / <kbd>s</kbd> / <kbd>/</kbd> / <kbd>r</kbd></td><td>Filter (<code>tasks</code>/<code>plans</code>) / sort / search / refresh</td></tr>
                 <tr><td><kbd>,</kbd> / <kbd>?</kbd> / <kbd>q</kbd></td><td>Settings (<code>issue_repo</code>) / help / quit</td></tr>
@@ -540,8 +545,8 @@ Reproduce with `go test -race ./...` and guard token refresh.</code></pre>
             <h3>In-App Editor (<kbd>n</kbd> / <kbd>e</kbd>)</h3>
             <table class="ref-table">
               <tbody>
-                <tr><td><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd></td><td>Move across Title, Priority, Agent, Due, Body</td></tr>
-                <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>h</kbd> <kbd>l</kbd> / <kbd>Space</kbd></td><td>Cycle priority (<code>low</code> / <code>normal</code> / <code>high</code>)</td></tr>
+                <tr><td><kbd>Tab</kbd> / <kbd>Shift+Tab</kbd></td><td>Move across Title, Priority, Agent, Due, Body, Auto-fire, Dispatch</td></tr>
+                <tr><td><kbd>←</kbd> <kbd>→</kbd> / <kbd>h</kbd> <kbd>l</kbd> / <kbd>Space</kbd></td><td>Cycle priority, toggle auto-fire (<code>off</code>/<code>on</code>), or dispatch mode (<code>new</code>/<code>reuse</code>)</td></tr>
                 <tr><td><kbd>↓</kbd> / <kbd>↑</kbd> / <kbd>→</kbd></td><td>Cycle or accept agent autocomplete presets</td></tr>
                 <tr><td><kbd>Ctrl+P</kbd></td><td>Toggle live Glamour Markdown preview</td></tr>
                 <tr><td><kbd>Ctrl+S</kbd></td><td>Save prompt</td></tr>

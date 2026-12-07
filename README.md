@@ -49,7 +49,8 @@ Promptbook keeps prompts and todos **scoped to the repo you are in**, stored as 
 - **CWD-Aware Markdown Store** — Automatically discovers `.promptbook/` by walking up to your Git root (or `$HOME` outside Git). No database, no daemon, atomic file writes.
 - **Zero-Touch Root `.gitignore`** — Toggle local-only vs. git-tracked mode inside `.promptbook/.gitignore` during onboarding, via `promptbook init`, or anytime in TUI settings (`,`).
 - **Strict `--agent=<name>` Isolation** — `promptbook --agent=claude` returns open prompts assigned to `claude` (case-insensitive) **or** unassigned, strictly excluding prompts assigned to other agents.
-- **Per-Task Activity Log** — Every `created`, `updated`, `completed`, and `reopened` event is recorded with timestamp, actor, and optional note.
+- **Agent Dispatch & Auto-Fire on Due (Rex & tmux)** — Press `x` in the TUI (or run `promptbook dispatch <id>` / `--due`) to send prompts straight to your coding agent in **Rex** or **tmux**. Configure each prompt to **auto-fire** on due (checked every 30s while the TUI is open) and either launch a **new** visible split or **reuse** an existing live agent running in the same workspace CWD, closing the loop end-to-end via `promptbook show` and `promptbook done`.
+- **Per-Task Activity Log** — Every `created`, `updated`, `dispatched`, `completed`, and `reopened` event is recorded with timestamp, actor, and optional note.
 - **One-Command Agent Skill & Shell Alias** — Install the bundled `SKILL.md` for your coding agent and optionally bind `pb` in `zsh`, `bash`, or `fish`.
 
 ## Installation
@@ -127,6 +128,12 @@ promptbook --agent=claude
 promptbook show <id>
 promptbook done <id> --actor=claude --note "Added mutex around refresh and regression test"
 promptbook log <id>
+
+# Dispatch a prompt directly to a live agent in Rex or tmux (or auto-fire due items)
+promptbook add --title "Run nightly checks" --agent claude --due "+2h" --auto-fire --dispatch-mode=new
+promptbook dispatch <id>                   # send now (respects prompt's new/reuse mode)
+promptbook dispatch <id> --mode=reuse      # find running agent in this CWD, or fall back to new split
+promptbook dispatch --due                  # fire all open due prompts with auto_fire enabled
 ```
 
 > **tmux tip:** Run `promptbook` in a narrow vertical split beside your coding agent. Whenever the agent runs `promptbook add` or `promptbook done`, your TUI refreshes automatically via `fsnotify`.
@@ -164,7 +171,7 @@ promptbook skill print
 ```text
 .promptbook/
 ├── .gitignore                          # Contains "*" when local-only; removed when git-tracked
-├── config.yaml                         # split_breakpoint (default: 110), default_sort (default), issue_repo (optional)
+├── config.yaml                         # split_breakpoint (default: 110), default_sort, issue_repo, default_agent, agents
 ├── prompts/
 │   └── 20261130-a1b2c3-fix-auth-race.md
 └── plans/
@@ -227,6 +234,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `Space` | Toggle task `open` / `done`, or step plan `pending` → `active` → `done` (with confirmation) |
 | `p` | Cycle priority (`normal` → `high` → `low`) inline |
 | `y` | Copy selected prompt body to clipboard (OS clipboard + OSC 52 for tmux/SSH) |
+| `x` | Dispatch selected prompt to its agent in Rex or tmux (`new` split or `reuse` live session) |
 | `o` | Open linked GitHub issue in browser (detail viewer / focused preview) |
 | `d` | Delete selected prompt (`y`/`n` confirmation) |
 | `f` | Cycle filter (`all` → `tasks` → `plans` → `open` → `due` → `completed`) |
@@ -242,8 +250,8 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 
 | Key | Action |
 | --- | --- |
-| `Enter` / `Tab` / `Shift+Tab` | Move between Title, Priority, Agent, Due, and Body (`Enter` inserts newlines in Body) |
-| `←` / `→` / `h` / `l` / `Space` | Cycle Priority (`low` / `normal` / `high`) |
+| `Enter` / `Tab` / `Shift+Tab` | Move between Title, Priority, Agent, Due, Body, Auto-fire, and Dispatch (`Enter` inserts newlines in Body) |
+| `←` / `→` / `h` / `l` / `Space` | Cycle Priority (`low` / `normal` / `high`), toggle Auto-fire (`off` / `on`), or cycle Dispatch (`new` / `reuse`) |
 | `↓` / `↑` / `→` (on Agent) | Cycle or accept inline agent autocomplete presets (`claude`, `agy`, `codex`, `gemini`, `cursor`, `copilot`, `opencode`, `aider`, or type any custom name; leave blank for `any`) |
 | `Ctrl+P` | Toggle live Glamour Markdown preview |
 | `Ctrl+S` | Save prompt |
@@ -265,7 +273,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | Flag | Description |
 | --- | --- |
 | `-C, --dir <path>` | Target workspace directory |
-| `--agent <name>` | Filter open prompts on root/`list`; assign agent on `add` |
+| `--agent <name>` | Filter open prompts on root/`list`; assign agent on `add`; target agent on `dispatch` |
 | `--json` | Emit structured JSON output |
 | `-v, --version` | Print version |
 
@@ -275,7 +283,8 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | --- | --- |
 | `promptbook` | Launch interactive TUI (or list open prompts when `--agent=<name>` is passed) |
 | `promptbook init` | Initialize `.promptbook/` (`--git-ignore` default, `--git-track`) |
-| `promptbook add` | Add a prompt (`--title` required, `--body` or stdin, `--priority=high\|normal\|low`, `--due`, `--agent`, `--actor`, `--git-track`) |
+| `promptbook add` | Add a prompt (`--title` required, `--body` or stdin, `--priority=high\|normal\|low`, `--due`, `--agent`, `--auto-fire`, `--dispatch-mode=new\|reuse`, `--actor`, `--git-track`) |
+| `promptbook dispatch` | Send a prompt (`<id>`) or all due auto-fire prompts (`--due`) to Rex/tmux (`--mode=new\|reuse`, `--agent`, `--dry-run`, `--actor`) |
 | `promptbook list` | List prompts and plans (`--status=open\|pending\|active\|done\|all`, `--kind=all\|prompt\|plan`, `--priority`, `--due-only`, `--due-now`, `--agent`) |
 | `promptbook plan enable` | Configure `issue_repo` (`--issue-repo=owner/repo`) and print the `AGENTS.md` override snippet |
 | `promptbook plan config` | Print effective workspace planning settings (`issue_repo`) |

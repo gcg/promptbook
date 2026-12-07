@@ -44,10 +44,12 @@ const (
 type DueTickMsg struct{ At time.Time }
 
 type DispatchResultMsg struct {
-	ID     string
-	Result dispatch.Result
-	Err    error
-	Auto   bool
+	ID             string
+	PrevDispatched *time.Time
+	DispatchedAt   time.Time
+	Result         dispatch.Result
+	Err            error
+	Auto           bool
 }
 
 const (
@@ -107,6 +109,7 @@ type Model struct {
 	now                    func() time.Time
 	dispatcher             *dispatch.Dispatcher
 	dueTickInterval        time.Duration
+	dispatchPending        map[string]bool
 	lastClickPromptID      string
 	lastClickX, lastClickY int
 	lastClickAt            time.Time
@@ -292,22 +295,7 @@ func (m Model) updateCore(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.autoDispatchDue(msg.At)
 		return m, tea.Batch(cmd, scheduleDueTick(m.dueTickInterval))
 	case DispatchResultMsg:
-		if msg.Err != nil {
-			m.statusMsg = "dispatch failed: " + msg.Err.Error()
-		} else {
-			prefix := "✓ Dispatched"
-			if msg.Auto {
-				prefix = "✓ Auto-dispatched"
-			}
-			extra := ""
-			if msg.Result.TargetID != "" {
-				extra = " → " + msg.Result.TargetID
-			} else if msg.Result.Fallback {
-				extra = " (new)"
-			}
-			m.statusMsg = fmt.Sprintf("%s [%s] to @%s via %s%s", prefix, msg.ID, msg.Result.Agent, msg.Result.Backend, extra)
-		}
-		m.reload()
+		m.handleDispatchResult(msg)
 		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

@@ -84,6 +84,9 @@ func NewEditorModel(p *model.Prompt, width, height int) EditorModel {
 func (e *EditorModel) SetSize(w, h int) {
 	e.width, e.height = max(40, w), max(16, h)
 	inner, bodyW, bodyH := max(24, e.width-12), max(24, e.width-6), max(5, e.height-13)
+	if e.width < 56 {
+		bodyH = max(3, e.height-15)
+	}
 	agentW := inner
 	if e.width >= 56 {
 		agentW = max(16, e.width-38)

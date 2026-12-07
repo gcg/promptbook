@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -47,6 +48,12 @@ func TestEditorDispatchFields(t *testing.T) {
 	}
 	if !strings.Contains(ed.View(), "Auto-fire") || !strings.Contains(ed.View(), "Dispatch") {
 		t.Fatalf("expected editor view to render dispatch controls")
+	}
+
+	// Narrow editor keeps Dispatch row visible.
+	ed.SetSize(48, 18)
+	if !strings.Contains(ed.View(), "Dispatch") {
+		t.Fatalf("expected narrow editor view to show Dispatch control")
 	}
 }
 
@@ -143,5 +150,39 @@ func TestTUIManualDispatchAndAutoDueTick(t *testing.T) {
 	m = nm.(Model)
 	if cmd != nil || !strings.Contains(m.statusMsg, "Reopen") {
 		t.Fatalf("expected done prompt guard, got cmd=%v status=%q", cmd, m.statusMsg)
+	}
+
+	// Failed dispatch rolls back DispatchedAt on main loop.
+	failDisp := dispatch.New(func(_ context.Context, _, _, _ string, _ ...string) (string, error) {
+		return "", errors.New("rex down")
+	}, func(k string) string {
+		if k == "REX_SESSION" {
+			return "s1"
+		}
+		return ""
+	})
+	pFail := model.NewPrompt("fl0001", "Fail task", "body", "user", now)
+	pFail.Agent = "claude"
+	if err := st.Save(&pFail); err != nil {
+		t.Fatalf("Save(fl0001): %v", err)
+	}
+	m = m.WithDispatcher(failDisp)
+	m.reload()
+	for i, p := range m.visible {
+		if p.ID == "fl0001" {
+			m.cursor = i
+			break
+		}
+	}
+	nm, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	m = nm.(Model)
+	nm, _ = m.Update(cmd())
+	m = nm.(Model)
+	if !strings.Contains(m.statusMsg, "dispatch failed") {
+		t.Fatalf("expected failure status, got %q", m.statusMsg)
+	}
+	gotFail, _ := st.Get("fl0001")
+	if gotFail.DispatchedAt != nil {
+		t.Fatalf("expected DispatchedAt rolled back after failure, got %v", gotFail.DispatchedAt)
 	}
 }

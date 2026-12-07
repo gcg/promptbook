@@ -190,4 +190,21 @@ func TestCodecDispatchFieldsRoundTrip(t *testing.T) {
 	if !got.AutoFire || got.DispatchMode != DispatchReuse || got.DispatchedAt == nil || !got.DispatchedAt.Equal(dispatched) {
 		t.Fatalf("unexpected dispatch round-trip: %+v", got)
 	}
+
+	// Explicit DispatchNew is omitted on marshal.
+	p.DispatchMode = DispatchNew
+	rawNew, err := MarshalPrompt(p)
+	if err != nil {
+		t.Fatalf("MarshalPrompt(new): %v", err)
+	}
+	if strings.Contains(string(rawNew), "dispatch_mode") {
+		t.Fatalf("expected default DispatchNew to be omitted, got:\n%s", string(rawNew))
+	}
+
+	// Case/whitespace normalization on unmarshal.
+	mixed := "---\nid: m1\ntitle: Mixed\npriority: normal\nstatus: open\ndispatch_mode: \" REUSE \"\ncreated_at: 2026-12-07T09:00:00Z\nupdated_at: 2026-12-07T09:00:00Z\n---\n"
+	gotMixed, err := UnmarshalPrompt([]byte(mixed))
+	if err != nil || gotMixed.DispatchMode != DispatchReuse {
+		t.Fatalf("expected normalized DispatchReuse, got %+v (err=%v)", gotMixed, err)
+	}
 }

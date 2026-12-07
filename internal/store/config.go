@@ -38,7 +38,23 @@ func (c *Config) applyDefaults() {
 		c.DefaultSort = model.SortDefault
 	}
 	c.IssueRepo = strings.TrimSpace(c.IssueRepo)
-	c.DefaultAgent = strings.TrimSpace(c.DefaultAgent)
+	c.DefaultAgent = strings.ToLower(strings.TrimSpace(c.DefaultAgent))
+	if len(c.Agents) > 0 {
+		norm := make(map[string]AgentConfig, len(c.Agents))
+		for k, v := range c.Agents {
+			nk := strings.ToLower(strings.TrimSpace(k))
+			if nk == "" {
+				continue
+			}
+			v.Command = strings.TrimSpace(v.Command)
+			norm[nk] = v
+		}
+		if len(norm) == 0 {
+			c.Agents = nil
+		} else {
+			c.Agents = norm
+		}
+	}
 }
 
 func (s *Store) configPath() string    { return filepath.Join(s.dir, "config.yaml") }

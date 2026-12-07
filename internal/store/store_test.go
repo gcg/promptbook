@@ -287,11 +287,22 @@ func TestConfigAgentDispatchSettingsRoundTripAndLegacy(t *testing.T) {
 	if cfg.SplitBreakpoint != 120 || cfg.DefaultSort != model.SortPriority || cfg.DefaultAgent != "" || len(cfg.Agents) != 0 {
 		t.Fatalf("unexpected legacy config: %+v", cfg)
 	}
+	// Re-saving a legacy config must omit default_agent and agents.
+	if err := s.SaveConfig(cfg); err != nil {
+		t.Fatalf("SaveConfig(legacy): %v", err)
+	}
+	rawCfg, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		t.Fatalf("read config.yaml: %v", err)
+	}
+	if strings.Contains(string(rawCfg), "default_agent") || strings.Contains(string(rawCfg), "agents") {
+		t.Fatalf("expected legacy config re-save to omit dispatch keys, got:\n%s", string(rawCfg))
+	}
 
-	// Save with dispatch agent config and verify round-trip.
-	cfg.DefaultAgent = " claude "
+	// Save with dispatch agent config (mixed case) and verify normalized round-trip.
+	cfg.DefaultAgent = " Claude "
 	cfg.Agents = map[string]AgentConfig{
-		"claude": {Command: "claude", Args: []string{"--permission-mode", "acceptEdits"}},
+		" Claude ": {Command: " claude ", Args: []string{"--permission-mode", "acceptEdits"}},
 	}
 	if err := s.SaveConfig(cfg); err != nil {
 		t.Fatalf("SaveConfig: %v", err)
@@ -300,7 +311,10 @@ func TestConfigAgentDispatchSettingsRoundTripAndLegacy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if loaded.DefaultAgent != "claude" || !reflect.DeepEqual(loaded.Agents, cfg.Agents) {
+	wantAgents := map[string]AgentConfig{
+		"claude": {Command: "claude", Args: []string{"--permission-mode", "acceptEdits"}},
+	}
+	if loaded.DefaultAgent != "claude" || !reflect.DeepEqual(loaded.Agents, wantAgents) {
 		t.Fatalf("unexpected round-trip config: %+v", loaded)
 	}
 }

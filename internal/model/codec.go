@@ -11,20 +11,20 @@ import (
 )
 
 type frontmatter struct {
-	ID        string         `yaml:"id"`
-	Kind      Kind           `yaml:"kind,omitempty"`
-	Title     string         `yaml:"title"`
-	Priority  Priority       `yaml:"priority"`
+	ID           string         `yaml:"id"`
+	Kind         Kind           `yaml:"kind,omitempty"`
+	Title        string         `yaml:"title"`
+	Priority     Priority       `yaml:"priority"`
 	Agent        *string        `yaml:"agent"`
 	Due          *time.Time     `yaml:"due"`
 	AutoFire     bool           `yaml:"auto_fire,omitempty"`
 	DispatchMode DispatchMode   `yaml:"dispatch_mode,omitempty"`
 	DispatchedAt *time.Time     `yaml:"dispatched_at,omitempty"`
 	Issue        string         `yaml:"issue,omitempty"`
-	Status    Status         `yaml:"status"`
-	CreatedAt time.Time      `yaml:"created_at"`
-	UpdatedAt time.Time      `yaml:"updated_at"`
-	History   []HistoryEntry `yaml:"history,omitempty"`
+	Status       Status         `yaml:"status"`
+	CreatedAt    time.Time      `yaml:"created_at"`
+	UpdatedAt    time.Time      `yaml:"updated_at"`
+	History      []HistoryEntry `yaml:"history,omitempty"`
 }
 
 func MarshalPrompt(p Prompt) ([]byte, error) {
@@ -83,8 +83,8 @@ func UnmarshalPrompt(data []byte) (Prompt, error) {
 
 	p := Prompt{
 		ID: fm.ID, Kind: cmpKind(fm.Kind), Title: fm.Title,
-		Body:         strings.TrimSuffix(strings.TrimPrefix(body, "\n"), "\n"),
-		Priority:     cmpPriority(fm.Priority), Due: fm.Due,
+		Body:     strings.TrimSuffix(strings.TrimPrefix(body, "\n"), "\n"),
+		Priority: cmpPriority(fm.Priority), Due: fm.Due,
 		AutoFire:     fm.AutoFire,
 		DispatchMode: normalizeDispatchMode(fm.DispatchMode),
 		DispatchedAt: fm.DispatchedAt,

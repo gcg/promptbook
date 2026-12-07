@@ -2,6 +2,7 @@ package model
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -55,21 +56,21 @@ type HistoryEntry struct {
 }
 
 type Prompt struct {
-	ID        string         `json:"id"`
-	Kind      Kind           `json:"kind,omitempty"`
-	Title     string         `json:"title"`
-	Body      string         `json:"body"`
-	Priority  Priority       `json:"priority"`
-	Agent     string         `json:"agent"`
+	ID           string         `json:"id"`
+	Kind         Kind           `json:"kind,omitempty"`
+	Title        string         `json:"title"`
+	Body         string         `json:"body"`
+	Priority     Priority       `json:"priority"`
+	Agent        string         `json:"agent"`
 	Due          *time.Time     `json:"due"`
 	AutoFire     bool           `json:"auto_fire,omitempty"`
 	DispatchMode DispatchMode   `json:"dispatch_mode,omitempty"`
 	DispatchedAt *time.Time     `json:"dispatched_at,omitempty"`
 	Issue        string         `json:"issue,omitempty"`
-	Status    Status         `json:"status"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	History   []HistoryEntry `json:"history"`
+	Status       Status         `json:"status"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+	History      []HistoryEntry `json:"history"`
 }
 
 func NewPrompt(id, title, body, actor string, now time.Time) Prompt {
@@ -121,16 +122,8 @@ func ParseDispatchMode(raw string) (DispatchMode, error) {
 	case string(DispatchReuse):
 		return DispatchReuse, nil
 	default:
-		return "", &InvalidDispatchModeError{Value: raw}
+		return "", fmt.Errorf("invalid dispatch mode %q (want new or reuse)", raw)
 	}
-}
-
-type InvalidDispatchModeError struct {
-	Value string
-}
-
-func (e *InvalidDispatchModeError) Error() string {
-	return "invalid dispatch mode " + e.Value + " (want new or reuse)"
 }
 
 func (p Prompt) EffectiveDispatchMode() DispatchMode {

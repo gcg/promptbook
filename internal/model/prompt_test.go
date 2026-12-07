@@ -230,3 +230,71 @@ func TestSortPromptsTreatsPendingAndActiveAsUnfinished(t *testing.T) {
 		t.Fatalf("expected done plan last, got order: %s, %s, %s", items[0].ID, items[1].ID, items[2].ID)
 	}
 }
+
+func TestDispatchModeHelpers(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    DispatchMode
+		wantErr bool
+	}{
+		{in: "", want: DispatchNew},
+		{in: "new", want: DispatchNew},
+		{in: " NEW ", want: DispatchNew},
+		{in: "reuse", want: DispatchReuse},
+		{in: "Reuse", want: DispatchReuse},
+		{in: "invalid", wantErr: true},
+	}
+	for _, tc := range cases {
+		got, err := ParseDispatchMode(tc.in)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("ParseDispatchMode(%q) expected error, got %q", tc.in, got)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Errorf("ParseDispatchMode(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+	}
+
+	if (Prompt{}).EffectiveDispatchMode() != DispatchNew {
+		t.Fatalf("empty DispatchMode should default to new")
+	}
+	if (Prompt{DispatchMode: DispatchReuse}).EffectiveDispatchMode() != DispatchReuse {
+		t.Fatalf("DispatchReuse should stay reuse")
+	}
+}
+
+func TestIsDueForAutoFireAndClearDispatched(t *testing.T) {
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	past := now.Add(-1 * time.Minute)
+	future := now.Add(1 * time.Hour)
+	dispatched := now.Add(-30 * time.Second)
+
+	cases := []struct {
+		name string
+		p    Prompt
+		want bool
+	}{
+		{name: "due and auto_fire enabled", p: Prompt{Status: StatusOpen, AutoFire: true, Due: &past}, want: true},
+		{name: "due exactly now", p: Prompt{Status: StatusOpen, AutoFire: true, Due: &now}, want: true},
+		{name: "auto_fire disabled", p: Prompt{Status: StatusOpen, AutoFire: false, Due: &past}, want: false},
+		{name: "no due date", p: Prompt{Status: StatusOpen, AutoFire: true}, want: false},
+		{name: "future due date", p: Prompt{Status: StatusOpen, AutoFire: true, Due: &future}, want: false},
+		{name: "already dispatched", p: Prompt{Status: StatusOpen, AutoFire: true, Due: &past, DispatchedAt: &dispatched}, want: false},
+		{name: "already done", p: Prompt{Status: StatusDone, AutoFire: true, Due: &past}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.p.IsDueForAutoFire(now); got != tc.want {
+				t.Fatalf("IsDueForAutoFire() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	p := Prompt{Status: StatusOpen, AutoFire: true, Due: &past, DispatchedAt: &dispatched}
+	p.ClearDispatched()
+	if p.DispatchedAt != nil || !p.IsDueForAutoFire(now) {
+		t.Fatalf("ClearDispatched() did not reset DispatchedAt: %+v", p)
+	}
+}

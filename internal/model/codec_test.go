@@ -147,4 +147,47 @@ func TestCodecPlanRoundTripAndLegacyDefaults(t *testing.T) {
 	if gotLegacy.EffectiveKind() != KindPrompt || gotLegacy.IsPlan() || gotLegacy.Issue != "" || !gotLegacy.IsOpen() || gotLegacy.IsDone() {
 		t.Fatalf("unexpected legacy defaults: %+v", gotLegacy)
 	}
+	if gotLegacy.AutoFire || gotLegacy.EffectiveDispatchMode() != DispatchNew || gotLegacy.DispatchedAt != nil {
+		t.Fatalf("unexpected legacy dispatch defaults: %+v", gotLegacy)
+	}
+
+	// Re-marshaling a legacy prompt without dispatch settings must omit all new keys.
+	resaved, err := MarshalPrompt(gotLegacy)
+	if err != nil {
+		t.Fatalf("MarshalPrompt legacy: %v", err)
+	}
+	for _, key := range []string{"auto_fire", "dispatch_mode", "dispatched_at"} {
+		if strings.Contains(string(resaved), key) {
+			t.Fatalf("expected legacy round-trip to omit %q, got:\n%s", key, string(resaved))
+		}
+	}
+}
+
+func TestCodecDispatchFieldsRoundTrip(t *testing.T) {
+	now := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	due := now.Add(time.Hour)
+	dispatched := now.Add(65 * time.Minute)
+	p := NewPrompt("disp01", "Auto prompt", "Body", "human", now)
+	p.Agent = "claude"
+	p.Due = &due
+	p.AutoFire = true
+	p.DispatchMode = DispatchReuse
+	p.DispatchedAt = &dispatched
+
+	raw, err := MarshalPrompt(p)
+	if err != nil {
+		t.Fatalf("MarshalPrompt: %v", err)
+	}
+	for _, want := range []string{"auto_fire: true\n", "dispatch_mode: reuse\n", "dispatched_at:"} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("expected %q in frontmatter, got:\n%s", want, string(raw))
+		}
+	}
+	got, err := UnmarshalPrompt(raw)
+	if err != nil {
+		t.Fatalf("UnmarshalPrompt: %v", err)
+	}
+	if !got.AutoFire || got.DispatchMode != DispatchReuse || got.DispatchedAt == nil || !got.DispatchedAt.Equal(dispatched) {
+		t.Fatalf("unexpected dispatch round-trip: %+v", got)
+	}
 }

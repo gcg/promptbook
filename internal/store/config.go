@@ -13,10 +13,17 @@ import (
 
 const DefaultSplitBreakpoint = 110
 
+type AgentConfig struct {
+	Command string   `yaml:"command,omitempty"`
+	Args    []string `yaml:"args,omitempty"`
+}
+
 type Config struct {
-	SplitBreakpoint int            `yaml:"split_breakpoint"`
-	DefaultSort     model.SortMode `yaml:"default_sort"`
-	IssueRepo       string         `yaml:"issue_repo,omitempty"`
+	SplitBreakpoint int                    `yaml:"split_breakpoint"`
+	DefaultSort     model.SortMode         `yaml:"default_sort"`
+	IssueRepo       string                 `yaml:"issue_repo,omitempty"`
+	DefaultAgent    string                 `yaml:"default_agent,omitempty"`
+	Agents          map[string]AgentConfig `yaml:"agents,omitempty"`
 }
 
 func DefaultConfig() Config {
@@ -31,6 +38,7 @@ func (c *Config) applyDefaults() {
 		c.DefaultSort = model.SortDefault
 	}
 	c.IssueRepo = strings.TrimSpace(c.IssueRepo)
+	c.DefaultAgent = strings.TrimSpace(c.DefaultAgent)
 }
 
 func (s *Store) configPath() string    { return filepath.Join(s.dir, "config.yaml") }

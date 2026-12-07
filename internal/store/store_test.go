@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -170,7 +171,7 @@ func TestConfigLoadSaveDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig() error = %v", err)
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadConfig() = %+v, want %+v", got, want)
 	}
 }
@@ -264,5 +265,42 @@ func TestConfigIssueRepoRoundTripAndLegacy(t *testing.T) {
 	loaded, err := s.LoadConfig()
 	if err != nil || loaded.IssueRepo != "poltio/issues" {
 		t.Fatalf("expected poltio/issues, got %q (err=%v)", loaded.IssueRepo, err)
+	}
+}
+
+func TestConfigAgentDispatchSettingsRoundTripAndLegacy(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ".promptbook")
+	s, err := Init(dir, true)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+
+	// Legacy config without default_agent or agents must load cleanly.
+	legacyYAML := "split_breakpoint: 120\ndefault_sort: priority\n"
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(legacyYAML), 0o644); err != nil {
+		t.Fatalf("write legacy config: %v", err)
+	}
+	cfg, err := s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig(legacy): %v", err)
+	}
+	if cfg.SplitBreakpoint != 120 || cfg.DefaultSort != model.SortPriority || cfg.DefaultAgent != "" || len(cfg.Agents) != 0 {
+		t.Fatalf("unexpected legacy config: %+v", cfg)
+	}
+
+	// Save with dispatch agent config and verify round-trip.
+	cfg.DefaultAgent = " claude "
+	cfg.Agents = map[string]AgentConfig{
+		"claude": {Command: "claude", Args: []string{"--permission-mode", "acceptEdits"}},
+	}
+	if err := s.SaveConfig(cfg); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+	loaded, err := s.LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	if loaded.DefaultAgent != "claude" || !reflect.DeepEqual(loaded.Agents, cfg.Agents) {
+		t.Fatalf("unexpected round-trip config: %+v", loaded)
 	}
 }

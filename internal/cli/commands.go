@@ -119,8 +119,8 @@ func (a *app) newShowCmd() *cobra.Command {
 }
 
 func (a *app) newAddCmd() *cobra.Command {
-	var title, body, priorityStr, dueStr, actorFlag string
-	var gitTrack bool
+	var title, body, priorityStr, dueStr, actorFlag, dispatchModeStr string
+	var gitTrack, autoFire bool
 	cmd := &cobra.Command{
 		Use: "add", Short: "Add a new prompt", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
@@ -131,7 +131,13 @@ func (a *app) newAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			now := time.Now()
+			var dispatchMode model.DispatchMode
+			if strings.TrimSpace(dispatchModeStr) != "" {
+				if dispatchMode, err = model.ParseDispatchMode(dispatchModeStr); err != nil {
+					return err
+				}
+			}
+			now := a.opts.Now()
 			var due *time.Time
 			if strings.TrimSpace(dueStr) != "" {
 				t, err := model.ParseDue(dueStr, now)
@@ -157,6 +163,7 @@ func (a *app) newAddCmd() *cobra.Command {
 			}
 			p := model.NewPrompt("", title, body, a.resolveActor(actorFlag), now)
 			p.Priority, p.Agent, p.Due = priority, strings.TrimSpace(a.agentFlag), due
+			p.AutoFire, p.DispatchMode = autoFire, dispatchMode
 			if err := s.Save(&p); err != nil {
 				return err
 			}
@@ -169,6 +176,8 @@ func (a *app) newAddCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dueStr, "due", "", "due date (e.g. 'tomorrow 07:00', '+2h', '2026-12-01')")
 	cmd.Flags().StringVar(&actorFlag, "actor", "", "actor recorded in history")
 	cmd.Flags().BoolVar(&gitTrack, "git-track", false, "track newly initialized .promptbook/ in git")
+	cmd.Flags().BoolVar(&autoFire, "auto-fire", false, "automatically dispatch to agent when due")
+	cmd.Flags().StringVar(&dispatchModeStr, "dispatch-mode", "", "agent dispatch mode (new|reuse)")
 	return cmd
 }
 
@@ -190,7 +199,10 @@ func (a *app) newStatusCmd(use, short, action string, targetStatus model.Status)
 				nextStatus = model.StatusActive
 			}
 			p.Status = nextStatus
-			p.AppendHistory(a.resolveActor(actorFlag), action, note, time.Now())
+			if targetStatus == model.StatusOpen {
+				p.ClearDispatched()
+			}
+			p.AppendHistory(a.resolveActor(actorFlag), action, note, a.opts.Now())
 			if err := s.Save(&p); err != nil {
 				return err
 			}

@@ -68,6 +68,9 @@ func TestSkillContentIncludesPlanningWorkflow(t *testing.T) {
 		"promptbook plan start",
 		"promptbook plan update",
 		"agent-plan",
+		"never write or edit `.md` files directly",
+		".promptbook/specs/",
+		"prompt file warning(s)",
 	} {
 		if !strings.Contains(content, want) {
 			t.Fatalf("embedded SKILL.md missing %q", want)

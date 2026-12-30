@@ -181,6 +181,93 @@ func (a *app) newAddCmd() *cobra.Command {
 	return cmd
 }
 
+func (a *app) newUpdateCmd() *cobra.Command {
+	var title, body, priorityStr, dueStr, actorFlag, note, dispatchModeStr string
+	var autoFire bool
+	cmd := &cobra.Command{
+		Use:     "update <id>",
+		Aliases: []string{"edit"},
+		Short:   "Update an existing prompt in place",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			s, err := a.openExisting(args[0])
+			if err != nil {
+				return err
+			}
+			p, err := s.Get(args[0])
+			if err != nil {
+				return err
+			}
+			now := a.opts.Now()
+			if c.Flags().Changed("title") {
+				if title = strings.TrimSpace(title); title == "" {
+					return errors.New("--title cannot be empty")
+				}
+				p.Title = title
+			}
+			if c.Flags().Changed("body") {
+				p.Body = body
+			} else if stdinBody, err := readBodyFromStdin(a.opts.Stdin); err != nil {
+				return err
+			} else if stdinBody != "" {
+				p.Body = stdinBody
+			}
+			if c.Flags().Changed("priority") {
+				pr, err := parsePriority(priorityStr)
+				if err != nil {
+					return err
+				}
+				p.Priority = pr
+			}
+			if c.Flags().Changed("due") {
+				if strings.TrimSpace(dueStr) == "" {
+					p.Due = nil
+				} else {
+					t, err := model.ParseDue(dueStr, now)
+					if err != nil {
+						return err
+					}
+					if t.After(now) && (p.Due == nil || !p.Due.Equal(t)) {
+						p.ClearDispatched()
+					}
+					p.Due = &t
+				}
+			}
+			if c.Flags().Changed("agent") {
+				p.Agent = strings.TrimSpace(a.agentFlag)
+			}
+			if c.Flags().Changed("auto-fire") {
+				p.AutoFire = autoFire
+			}
+			if c.Flags().Changed("dispatch-mode") {
+				if strings.TrimSpace(dispatchModeStr) == "" {
+					p.DispatchMode = ""
+				} else {
+					dm, err := model.ParseDispatchMode(dispatchModeStr)
+					if err != nil {
+						return err
+					}
+					p.DispatchMode = dm
+				}
+			}
+			p.AppendHistory(a.resolveActor(actorFlag), "updated", note, now)
+			if err := s.Save(&p); err != nil {
+				return err
+			}
+			return formatPromptDetail(a.opts.Stdout, p, a.jsonFlag)
+		},
+	}
+	cmd.Flags().StringVar(&title, "title", "", "new prompt title")
+	cmd.Flags().StringVar(&body, "body", "", "new prompt markdown body (or pipe via stdin)")
+	cmd.Flags().StringVar(&priorityStr, "priority", "", "priority (high|normal|low)")
+	cmd.Flags().StringVar(&dueStr, "due", "", "due date (empty to clear)")
+	cmd.Flags().BoolVar(&autoFire, "auto-fire", false, "automatically dispatch to agent when due")
+	cmd.Flags().StringVar(&dispatchModeStr, "dispatch-mode", "", "agent dispatch mode (new|reuse; empty to clear)")
+	cmd.Flags().StringVar(&actorFlag, "actor", "", "actor recorded in history")
+	cmd.Flags().StringVar(&note, "note", "", "optional detail recorded in history")
+	return cmd
+}
+
 func (a *app) newStatusCmd(use, short, action string, targetStatus model.Status) *cobra.Command {
 	var actorFlag, note string
 	cmd := &cobra.Command{

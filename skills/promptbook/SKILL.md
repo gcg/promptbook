@@ -1,6 +1,6 @@
 ---
 name: promptbook
-description: Manage local workspace prompts and todos stored in .promptbook/ using the promptbook CLI (often aliased as pb). Use when asked to check, read, add, or complete promptbook or pb tasks.
+description: Manage local workspace prompts and todos stored in .promptbook/ using the promptbook CLI (often aliased as pb). Use when asked to check, read, add, update/edit, or complete promptbook or pb tasks.
 ---
 
 # Promptbook
@@ -33,6 +33,12 @@ Replace `<self>` with your agent name (for example `claude`, `agy`, `codex`, `ge
    ```
    Optional flags: `--agent=<target>`, `--priority=high|normal|low`, `--due="tomorrow 07:00"`.
 
+5. **Update an existing prompt in place** (`edit` is an alias for `update`):
+   ```sh
+   promptbook update <id> --title "Updated title" --body "Updated Markdown" --actor=<self> --note "What changed"
+   ```
+   Optional flags: `--agent=<target>` (empty to clear), `--priority=high|normal|low`, `--due="..."` (empty to clear), `--auto-fire`, `--dispatch-mode=new|reuse`.
+
 ## Other Useful Commands
 
 - `promptbook list --status=all` — list open and completed prompts and plans (supports `--kind=all|prompt|plan`, `--priority`, `--due-only`, `--due-now`)
@@ -43,7 +49,7 @@ Replace `<self>` with your agent name (for example `claude`, `agy`, `codex`, `ge
 ## Rules & Pitfalls
 
 - **Always use the `promptbook` CLI — never write or edit `.md` files directly inside `.promptbook/prompts/` or `.promptbook/plans/`.** Promptbook requires valid YAML frontmatter with an `id` in every `.md` file under those directories; raw Markdown files written directly are skipped and trigger `prompt file warning(s)` in the TUI and `warning:` lines on `stderr`.
-- **Use stdin for long Markdown bodies:** `promptbook add`, `promptbook plan add`, and `promptbook plan update` read the Markdown body from `stdin` when `--body` is omitted (e.g., `promptbook plan add --title "..." --actor=<self> <<'EOF' ... EOF`).
+- **Use stdin for long Markdown bodies:** `promptbook add`, `promptbook update`, `promptbook plan add`, and `promptbook plan update` read the Markdown body from `stdin` when `--body` is omitted (e.g., `promptbook plan add --title "..." --actor=<self> <<'EOF' ... EOF`).
 - **Keep design docs and specs out of `prompts/` and `plans/`:** Do not save raw Markdown specs (such as `*-design.md` from `superpowers:brainstorming`) into `.promptbook/plans/` or `.promptbook/prompts/`. Store them in `.promptbook/specs/` (or another directory outside `prompts/` and `plans/`), or track them via `promptbook plan add`.
 - **Handle file warnings:** If `promptbook list` prints `warning: <file>: ...` on `stderr` (or the user reports `prompt file warning(s)` in the TUI), those files are being skipped. Inspect them and either move non-prompt docs out of `prompts/`/`plans/`, re-import them via the CLI, or fix their YAML frontmatter.
 

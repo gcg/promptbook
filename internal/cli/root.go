@@ -70,13 +70,14 @@ func NewRootCmd(opts RootOptions) *cobra.Command {
 
 	pf := cmd.PersistentFlags()
 	pf.StringVarP(&a.dirFlag, "dir", "C", "", "workspace directory")
-	pf.StringVar(&a.agentFlag, "agent", "", "agent name (filters list/root; assigns on add; targets on dispatch)")
+	pf.StringVar(&a.agentFlag, "agent", "", "agent name (filters list/root; assigns on add/update; targets on dispatch)")
 	pf.BoolVar(&a.jsonFlag, "json", false, "output as JSON")
 
 	cmd.AddCommand(
 		a.newListCmd(),
 		a.newShowCmd(),
 		a.newAddCmd(),
+		a.newUpdateCmd(),
 		a.newStatusCmd("done <id>", "Mark a prompt as done", "completed", model.StatusDone),
 		a.newStatusCmd("reopen <id>", "Reopen a completed prompt", "reopened", model.StatusOpen),
 		a.newDeleteCmd(),

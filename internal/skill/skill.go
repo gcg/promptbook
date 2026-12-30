@@ -19,6 +19,10 @@ var targetPaths = map[string][]string{
 	"opencode": {".config", "opencode", "skills", "promptbook", "SKILL.md"},
 }
 
+var targetAliases = map[string]string{
+	"antigravity": "agy",
+}
+
 // Content returns the embedded promptbook SKILL.md content.
 func Content() string {
 	return skills.PromptbookSkillMD
@@ -38,6 +42,9 @@ func Targets() []string {
 // under homeDir (defaults to os.UserHomeDir when empty) and returns the file path.
 func Install(target, homeDir string) (string, error) {
 	key := strings.ToLower(strings.TrimSpace(target))
+	if canonical, ok := targetAliases[key]; ok {
+		key = canonical
+	}
 	relParts, ok := targetPaths[key]
 	if !ok {
 		return "", fmt.Errorf("unknown skill target %q (supported: %s)", target, strings.Join(Targets(), ", "))

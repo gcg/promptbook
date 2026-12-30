@@ -275,7 +275,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | Flag | Description |
 | --- | --- |
 | `-C, --dir <path>` | Target workspace directory |
-| `--agent <name>` | Filter open prompts on root/`list`; assign agent on `add`; target agent on `dispatch` |
+| `--agent <name>` | Filter open prompts on root/`list`; assign agent on `add`/`update`; target agent on `dispatch` |
 | `--json` | Emit structured JSON output |
 | `-v, --version` | Print version |
 
@@ -286,6 +286,7 @@ Promptbook **never modifies your repository's root `.gitignore`**. Instead:
 | `promptbook` | Launch interactive TUI (or list open prompts when `--agent=<name>` is passed) |
 | `promptbook init` | Initialize `.promptbook/` (`--git-ignore` default, `--git-track`) |
 | `promptbook add` | Add a prompt (`--title` required, `--body` or stdin, `--priority=high\|normal\|low`, `--due`, `--agent`, `--auto-fire`, `--dispatch-mode=new\|reuse`, `--actor`, `--git-track`) |
+| `promptbook update <id>` | Update a prompt in place (`edit` alias; `--title`, `--body` or stdin, `--priority`, `--due`, `--agent`, `--auto-fire`, `--dispatch-mode`, `--actor`, `--note`) |
 | `promptbook dispatch` | Send a prompt (`<id>`) or all due auto-fire prompts (`--due`) to Rex/tmux (`--mode=new\|reuse`, `--agent`, `--dry-run`, `--actor`) |
 | `promptbook list` | List prompts and plans (`--status=open\|pending\|active\|done\|all`, `--kind=all\|prompt\|plan`, `--priority`, `--due-only`, `--due-now`, `--agent`) |
 | `promptbook plan enable` | Configure `issue_repo` (`--issue-repo=owner/repo`) and print the `AGENTS.md` override snippet |

@@ -616,3 +616,107 @@ func TestPlanEdgeCases(t *testing.T) {
 		t.Fatalf("expected plan config to fail on malformed config.yaml")
 	}
 }
+
+func TestUpdatePromptCommand(t *testing.T) {
+	dir := t.TempDir()
+	s, err := store.Init(filepath.Join(dir, store.DirName), true)
+	if err != nil {
+		t.Fatalf("init store: %v", err)
+	}
+	now := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	past := now.Add(-1 * time.Hour)
+	p := model.NewPrompt("u01", "Original title", "Original body", "user", past)
+	p.Agent = "claude"
+	p.Priority = model.PriorityNormal
+	p.DispatchedAt = &past
+	if err := s.Save(&p); err != nil {
+		t.Fatalf("save prompt: %v", err)
+	}
+
+	// Update fields in place, including rescheduling due into the future (clears DispatchedAt).
+	out, stderr, err := execCLI(t, RootOptions{Version: "test", Now: func() time.Time { return now }},
+		"-C", dir, "update", "u01",
+		"--title", "Scaled-down title",
+		"--body", "Updated body",
+		"--priority", "high",
+		"--due", "+2h",
+		"--agent", "codex",
+		"--auto-fire",
+		"--dispatch-mode", "reuse",
+		"--actor", "agy",
+		"--note", "Scaled down scope",
+		"--json",
+	)
+	if err != nil {
+		t.Fatalf("update failed: %v (stderr: %s)", err, stderr)
+	}
+	var updated model.Prompt
+	if err := json.Unmarshal([]byte(out), &updated); err != nil {
+		t.Fatalf("unmarshal updated: %v", err)
+	}
+	if updated.Title != "Scaled-down title" ||
+		updated.Body != "Updated body" ||
+		updated.Priority != model.PriorityHigh ||
+		updated.Agent != "codex" ||
+		!updated.AutoFire ||
+		updated.DispatchMode != model.DispatchReuse ||
+		updated.Due == nil || !updated.Due.Equal(now.Add(2*time.Hour)) ||
+		updated.DispatchedAt != nil {
+		t.Fatalf("unexpected updated prompt: %+v", updated)
+	}
+	last := updated.History[len(updated.History)-1]
+	if last.Actor != "agy" || last.Action != "updated" || last.Detail != "Scaled down scope" {
+		t.Fatalf("unexpected history entry: %+v", last)
+	}
+
+	// Update body via stdin using the "edit" alias while preserving unset fields.
+	_, stderr, err = execCLI(t, RootOptions{
+		Version: "test",
+		Now:     func() time.Time { return now.Add(time.Minute) },
+		Stdin:   strings.NewReader("Body from stdin\n"),
+	}, "-C", dir, "edit", "u01", "--actor", "claude", "--note", "from stdin")
+	if err != nil {
+		t.Fatalf("edit via stdin failed: %v (stderr: %s)", err, stderr)
+	}
+	got, err := s.Get("u01")
+	if err != nil {
+		t.Fatalf("get u01: %v", err)
+	}
+	if got.Body != "Body from stdin" || got.Agent != "codex" || got.Title != "Scaled-down title" {
+		t.Fatalf("expected stdin body & preserved fields, got %+v", got)
+	}
+
+	// Clear optional fields explicitly.
+	_, stderr, err = execCLI(t, RootOptions{Version: "test", Now: func() time.Time { return now.Add(2 * time.Minute) }},
+		"-C", dir, "update", "u01",
+		"--due", "",
+		"--agent", "",
+		"--auto-fire=false",
+		"--dispatch-mode", "",
+	)
+	if err != nil {
+		t.Fatalf("clear fields failed: %v (stderr: %s)", err, stderr)
+	}
+	got, _ = s.Get("u01")
+	if got.Due != nil || got.Agent != "" || got.AutoFire || got.DispatchMode != "" {
+		t.Fatalf("expected cleared optional fields, got %+v", got)
+	}
+
+	// Validation & error cases.
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"empty title", []string{"-C", dir, "update", "u01", "--title", "   "}},
+		{"invalid priority", []string{"-C", dir, "update", "u01", "--priority", "urgent"}},
+		{"invalid due", []string{"-C", dir, "update", "u01", "--due", "not-a-date"}},
+		{"invalid dispatch-mode", []string{"-C", dir, "update", "u01", "--dispatch-mode", "bogus"}},
+		{"not found", []string{"-C", dir, "update", "missing", "--title", "x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := execCLI(t, RootOptions{Version: "test"}, tc.args...); err == nil {
+				t.Fatalf("expected %s to fail", tc.name)
+			}
+		})
+	}
+}
